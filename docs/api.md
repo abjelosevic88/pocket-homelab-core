@@ -118,6 +118,7 @@ Core's admin alerts instead of the apps' messages ([push.md](push.md#the-pocket-
 | GET/PUT | `/settings` | admin | `{title, box_name, registration_key}` |
 | POST | `/settings/registration-key` | admin | rotate |
 | GET | `/backup` | admin | SQLite copy |
+| GET | `/fleet` | admin | App health: `apps: [{slug, name, status, last_error, checked_at, health_ms, version, latest, behind, sdk, sdk_old, outbox: {pending, retrying, actions_pending, actions_retrying}, hooks_failed, hooks_retrying, issues: [plain words]}]` worst first, `need_a_look`, `behind`, `sdk_old`, `sdk_current`, `core: {version, uptime_s, listeners, health_interval_s, deliveries, db: {in_use, waits_total, wait_ms_total, wait_ms_avg, recent_waits, recent_wait_ms_avg}}`. `outbox` is what the app's own `/healthz` reported (`core_outbox`); `latest` comes from the cached app catalog; `hooks_failed` = webhook deliveries to the app that gave up in the last 24 h. Health checks run once per `HEALTH_INTERVAL`, each app in its own fixed slot of the interval (from its slug, at most 4 at a time; the first pass after start checks everyone quickly). `/metrics` adds `pocket_core_db_waits_total` and `pocket_core_db_wait_seconds_total` (time spent waiting for Core's one database connection). |
 | GET | `/healthz` · `/readyz` · `/metrics` | – | liveness, readiness, Prometheus |
 
 ## OpenID Connect

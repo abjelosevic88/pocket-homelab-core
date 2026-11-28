@@ -45,10 +45,10 @@ func mcpAppCatalogDump(t *testing.T, catalog []*mcpAppTool) string {
 		// and checks another: "stale". (Compared through a fresh compile, so the
 		// text does not depend on how the schema library writes its own types.)
 		validator := "none"
-		if op.resolved != nil {
+		if op.Resolved != nil {
 			validator = "current"
 			fresh := compileMCPAppTool(&mcpAppTool{Name: op.Name, Schema: op.Schema})
-			if !bytes.Equal([]byte(asJSON(op.Name, op.resolved.Schema())), []byte(asJSON(op.Name, fresh.resolved.Schema()))) {
+			if !bytes.Equal([]byte(asJSON(op.Name, op.Resolved.Schema())), []byte(asJSON(op.Name, fresh.Resolved.Schema()))) {
 				validator = "stale"
 			}
 		}

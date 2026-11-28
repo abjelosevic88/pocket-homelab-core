@@ -1,9 +1,9 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, people: league, forum, capsule, family, chat.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) league() {
+func (b *builder) league() {
 	// Pocket League: sport with friends. Groups per sport (tennis, 5-a-side, padel…), games (planned at a time, or voting on times),
 	// each person's answer in|maybe|out (past the player limit "in" becomes waiting), results, a table with ratings, a chat.
 	// Reads only, plus answering for the person themself: the AI never writes in the chat, enters or confirms results, plans or cancels games.
@@ -23,16 +23,16 @@ func (b *mcpCatalogBuilder) league() {
 	// Tournaments (a cup, an Americano evening, a ladder…): reads only. Entering or confirming results, signing up or dropping out stay in the app.
 	tournaments := b.read("league", "tournaments", "List the tournaments in the person's groups, the ones being played first (status live), then open for sign-up (signup), then finished or cancelled: id, name, format (knockout, double_elim, round_robin, groups_knockout, swiss, americano, mexicano, kotc, team_ties, ranking = scored rounds like golf, ladder, box_league, arena) with format_name in words, status, entries (how many are in) and entry_kind player|pair|team, starts_at and ends_at (local time), venue_name, capacity, signup_until, group_id, group_name, sport, emoji, rated (counts in the group's table), winner (the winner's name once finished) and mine (the person plays in it). group_id = only that group's tournaments. For who leads, the draw or the next match, read the tournament with pocket_league_get_tournament.", "/tournaments", "")
 	tournaments.Within = "/groups/{group_id}/tournaments"
-	tournaments.Schema["properties"].(mcpFields)["group_id"] = map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991), "description": "A group id (pocket_league_groups): only that group's tournaments. Leave out for all of them."}
-	compileMCPAppTool(tournaments)
+	tournaments.Schema["properties"].(Fields)["group_id"] = map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991), "description": "A group id (pocket_league_groups): only that group's tournaments. Leave out for all of them."}
+	Compile(tournaments)
 	b.read("league", "get_tournament", "Read one tournament in full (id = the tournament). tournament: name, format, status signup|live|finished|cancelled, starts_at, venue, winner. entries: each entry (a player, pair or team) with id, name, status in|withdrawn|disqualified, seed, rating, members (user_id; names maps user ids to names). mine: the person's own entry ids. stages in order (id, kind, name, status live|done; groups then knockout has a groups stage, then the knockout): tables = standings per pool, keyed by the pool id in groups (rows in rank order: id = the entry, rank, played, won, drawn, lost, points, for/against, sets, decided_by = the tie-break that split them), or leaderboard for scored rounds (golf, bowling: rank, total, gross, rounds). matches: id, stage_id, round, label (\"Final\", \"Semi-final 1\"…), a_entry and b_entry (entry ids; sides.a/sides.b for formats where partners change, like Americano), court_id (courts), scheduled_at, status pending (waiting for who plays) | ready | called (to a court now) | reported (waiting for the other side to confirm) | done | void, winner a|b|draw, score and a_total/b_total (points, Americano). podium once done: rank 1-3 with entry_id. A ladder also has challenges (challenger, defender, status, play_by). For \"who is leading\" read the table or leaderboard of the live stage; for \"my next match\" the first match not done with one of mine as a side; for \"who won\" the podium or tournament.winner.", "/tournaments/{id}", "")
-	answer := mcpFields{}.enum("answer", "in", "maybe", "out", "")
+	answer := Fields{}.enum("answer", "in", "maybe", "out", "")
 	answer["answer"].(map[string]any)["description"] = "in, maybe or out; an empty string takes the answer back. When the game is full, in puts the person on the waiting list (the reply's result says waiting)."
 	answer["note"] = map[string]any{"type": "string", "maxLength": 120, "description": "A few words next to the answer that the group sees (\"10 min late\"); leave out when the person said none."}
 	b.write("league", "answer", "Answer for the person (only themself) whether they are coming to a planned game: in, maybe or out (id = the game). The group sees it and, when a place frees up, the first one waiting moves up. A game still voting on times or cancelled refuses. Always ask first, naming the game and its day. Returns the game with result = what the answer became (in or waiting).", "POST", "/games/{id}/answer", answer, "answer")
 }
 
-func (b *mcpCatalogBuilder) forum() {
+func (b *builder) forum() {
 	b.read("forum", "summary", "Get Pocket Forum at a glance: how many forums the person is in, topics with unread posts, new topics, unread notifications, what waits for review (as a moderator), and the latest topics, events coming up and open questions with their links.", "/summary", "")
 	b.read("forum", "forums", "List the forums the person is in (slug, name, visibility private/box/public, their role, unread and new counts, members, topics) and the ones they could join.", "/forums", "")
 	b.read("forum", "forum", "Read one forum by its slug or id: about, rules, categories with their numbers, the people who run it, its numbers this week and the person's membership.", "/forums/{id}", "")
@@ -49,10 +49,10 @@ func (b *mcpCatalogBuilder) forum() {
 	topic["event_start"].(map[string]any)["description"] = "For kind event: local start, YYYY-MM-DDTHH:MM (or a date)."
 	b.write("forum", "start_topic", "Start a topic in one of the person's forums, as them: a discussion, a question (others can answer, the person marks the solution) or an event (with event_start and event_place). Returns the topic with its link; in some forums it waits for a moderator first.", "POST", "/topics", topic, "forum title body")
 	b.write("forum", "reply", "Reply to a topic as the person, in Markdown; reply_to = the number of the post answered (optional).", "POST", "/topics/{id}/posts", textFields("body").integers("reply_to"), "body")
-	b.write("forum", "mark_read", "Mark a topic read up to a post number (empty = all of it).", "POST", "/topics/{id}/read", mcpFields{}.integers("number"), "")
+	b.write("forum", "mark_read", "Mark a topic read up to a post number (empty = all of it).", "POST", "/topics/{id}/read", Fields{}.integers("number"), "")
 }
 
-func (b *mcpCatalogBuilder) capsule() {
+func (b *builder) capsule() {
 	b.read("capsule", "summary", "Get Pocket Capsule at a glance: time capsules ready to open now, the next ones to open (when, in words), the ones still being filled, and how many are opened, with their links.", "/summary", "")
 	b.read("capsule", "capsules", "List the person's time capsules (made by them or that they are in): title, state (filling, sealed, opened), ready (sealed and its day has come), when it opens and in words, how many things inside, their role. state = ready, filling, sealed or opened.", "/capsules", "state")
 	b.read("capsule", "capsule", "Read one time capsule. While it is being filled: what the person may see inside. Sealed: only the outside (when it opens, how many things of each kind, from whom) — nothing inside is ever shown before it opens. Opened: everything (letters, predictions with whether they came true, questions with answers, goals, lists), the world of sealing day, then-and-now and the letter written back.", "/capsules/{id}", "")
@@ -71,7 +71,7 @@ func (b *mcpCatalogBuilder) capsule() {
 	b.write("capsule", "add_to_capsule", "Put something in one of the person's time capsules, as them: a letter, a prediction (with how sure), a question for whoever opens it, a goal or a link. A sealed capsule with its slot open takes it unseen — nobody, the person included, sees it until the capsule opens. This never seals or opens a capsule.", "POST", "/capsules/{id}/items", item, "kind")
 }
 
-func (b *mcpCatalogBuilder) family() {
+func (b *builder) family() {
 	// Pocket Family: a household shared by its people (grown-ups, children, helpers such as a grandparent or the sitter; a person may
 	// be in more than one family — the person's current one is used). Runs are pick-ups, drop-offs and lifts on a day (time HH:MM,
 	// children = person ids, driver_id = who takes it, 0 = nobody yet; state planned|asking|done|skipped, asking = the driver asked for
@@ -126,14 +126,14 @@ func (b *mcpCatalogBuilder) family() {
 	familyRun["driver_id"] = map[string]any{"type": "integer", "minimum": 0, "maximum": int64(9007199254740991), "description": "Who takes it (a person id); 0 or left out = nobody yet, and the other grown-ups are asked."}
 	b.write("family", "add_run", "Add one pick-up, drop-off or lift. Ask the person who takes it if they did not say. Returns the run.", "POST", "/runs", familyRun, "day kind")
 	b.write("family", "take_run", "The person takes a run (id): they become the one who does it, and whoever asked is told. A change: ask first.", "POST", "/runs/{id}/take", nil, "")
-	familyDone := mcpFields{"person_id": map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991), "description": "Who did it; the person asking when left out."}}
+	familyDone := Fields{"person_id": map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991), "description": "Who did it; the person asking when left out."}}
 	b.write("family", "done_chore", "Tick off a chore (id) as done today: it moves to its next day, and a chore in turns passes to the next person. A change: ask first.", "POST", "/chores/{id}/done", familyDone, "")
 	familyPost := textFields("body").booleans("pinned")
 	familyPost["body"].(map[string]any)["description"] = "The note for everyone (\"Grandma comes for lunch on Sunday\")."
 	b.write("family", "add_note", "Put a note on the family board for everyone; the others get a push when they asked for one. Returns the post.", "POST", "/posts", familyPost, "body")
 }
 
-func (b *mcpCatalogBuilder) chat() {
+func (b *builder) chat() {
 	// Pocket Chat: the person's conversations (direct, groups and "Me", their own space), shared with the people in them; messages can be text, cards from other apps, polls, to-do lists, voice messages (with their words) and Pocket AI's answers.
 	b.read("chat", "summary", "Get what waits in your chats: unread counts, the conversations with unread messages (name, how many, the last message), the messages that mention you, and today's activity per conversation.", "/summary", "")
 	b.read("chat", "conversations", "List your conversations: id, name as you see it (the other person in a direct chat, \"Me\" for your own space), kind direct|group|self, members, unread and mentioned counts, the last message, muted/pinned/archived.", "/conversations", "")

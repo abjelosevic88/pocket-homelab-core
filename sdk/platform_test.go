@@ -165,3 +165,66 @@ func TestCoreSessionRevocationFailsClosed(t *testing.T) {
 		t.Fatal("revoked local session retained")
 	}
 }
+
+func TestCoreSessionSurvivesCoreRestart(t *testing.T) {
+	db := platformDB(t)
+	ctx := context.Background()
+	var mode atomic.Int32 // 0 active, 1 down (503), 2 revoked, 3 app token refused (401)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch mode.Load() {
+		case 1:
+			http.Error(w, `{"error":"restarting"}`, http.StatusServiceUnavailable)
+		case 3:
+			http.Error(w, `{"error":"bad token"}`, http.StatusUnauthorized)
+		default:
+			json.NewEncoder(w).Encode(map[string]any{"active": mode.Load() == 0, "iss": srv.URL})
+		}
+	}))
+	defer srv.Close()
+	c := New(srv.URL, Options{DB: db, Token: "app", SessionGrace: time.Hour})
+	db.Exec(`INSERT INTO sessions VALUES(?,1)`, sessionHash("s"))
+	if err := c.TrackSession(ctx, "s", srv.URL, "subject", 1); err != nil {
+		t.Fatal(err)
+	}
+	mode.Store(1)
+	if err := c.ValidateSession(ctx, "s"); err == nil {
+		t.Fatal("never-confirmed session accepted while Core was down")
+	}
+	mode.Store(0)
+	if err := c.ValidateSession(ctx, "s"); err != nil {
+		t.Fatal(err)
+	}
+	mode.Store(1)
+	if err := c.ValidateSession(ctx, "s"); err != nil {
+		t.Fatal("confirmed session bounced by a Core restart:", err)
+	}
+	mode.Store(3)
+	if err := c.ValidateSession(ctx, "s"); err == nil {
+		t.Fatal("a refusal from Core must not use the grace window")
+	}
+	mode.Store(2)
+	if err := c.ValidateSession(ctx, "s"); err == nil {
+		t.Fatal("revoked session accepted")
+	}
+	if c.sessionInGrace(sessionHash("s")) {
+		t.Fatal("revoked session kept its grace mark")
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE id=?`, sessionHash("s")).Scan(&n)
+	if n != 0 {
+		t.Fatal("revoked local session retained")
+	}
+	// Transport error (Core gone) counts as unreachable; grace expires.
+	c2 := New("http://127.0.0.1:1", Options{DB: db, Token: "app", SessionGrace: 50 * time.Millisecond})
+	db.Exec(`INSERT INTO sessions VALUES(?,1)`, sessionHash("t"))
+	c2.TrackSession(ctx, "t", "http://127.0.0.1:1", "subject", 1)
+	c2.sessOK[sessionHash("t")] = time.Now()
+	if err := c2.ValidateSession(ctx, "t"); err != nil {
+		t.Fatal("unreachable Core within grace:", err)
+	}
+	time.Sleep(60 * time.Millisecond)
+	if err := c2.ValidateSession(ctx, "t"); err == nil {
+		t.Fatal("grace window did not end")
+	}
+}

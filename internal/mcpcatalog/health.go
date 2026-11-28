@@ -1,9 +1,9 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, health: fitness, nutrition.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) fitness() {
+func (b *builder) fitness() {
 	// Pocket Fitness: the person's training log (gym workouts with exercises and sets, routines, a weekly plan, personal records); Pocket Health's runs and rides count toward the week.
 	// Units are metric: weight in kg, distance_m in metres, duration_s in seconds; convert when the person uses lb or miles. started_at is UTC, date is the local day.
 	b.read("fitness", "summary", "Get a short overview of training: week_done of week_goal workouts this week (from week_start, Pocket Health's runs count), streak_weeks, today's planned session (routine, time, exercises, minutes, done; null on a rest day), a workout in progress, last_workout (name, date, duration_s, set_count, volume kg, records) and the latest records, with a one-line text.", "/summary", "")
@@ -17,13 +17,13 @@ func (b *mcpCatalogBuilder) fitness() {
 	b.read("fitness", "plan", "Get the weekly plan: [{weekday (1 = Monday … 7 = Sunday), routine_id, routine, time}]; days left out are rest days.", "/plan", "")
 	b.read("fitness", "exercises", "List the exercises (built-in and the person's own): id, name, muscle, secondary muscles, equipment, kind (weight = kg × reps, reps = bodyweight reps, time = duration_s, cardio = distance_m + duration_s). archived=1 includes hidden ones.", "/exercises", "archived")
 	b.read("fitness", "get_exercise", "Read one exercise with its records, its history (each workout's sets with it, newest first) and chart points per day (best kg, e1rm, volume).", "/exercises/{id}", "")
-	fitnessSet := mcpFields{}.numbers("weight distance_m rpe").integers("reps duration_s").enum("type", "normal", "warmup", "drop", "failure").field("note", map[string]any{"type": "string", "maxLength": 500})
+	fitnessSet := Fields{}.numbers("weight distance_m rpe").integers("reps duration_s").enum("type", "normal", "warmup", "drop", "failure").field("note", map[string]any{"type": "string", "maxLength": 500})
 	fitnessSet["weight"].(map[string]any)["description"] = "Kilograms (convert lb: 1 lb = 0.4536 kg); for a bodyweight exercise the extra weight, if any."
 	fitnessSet["distance_m"].(map[string]any)["description"] = "Metres (5 km = 5000)."
 	fitnessSet["duration_s"].(map[string]any)["description"] = "Seconds (a 60 s plank = 60; 26 min = 1560)."
 	fitnessSet["type"].(map[string]any)["description"] = "normal (default), warmup (never counts toward totals or records), drop or failure."
 	fitnessSet["rpe"].(map[string]any)["description"] = "How hard, 1 to 10 (optional)."
-	fitnessExercise := mcpFields{}.integers("exercise_id").field("name", map[string]any{"type": "string", "maxLength": 200}).enum("kind", "weight", "reps", "time", "cardio").
+	fitnessExercise := Fields{}.integers("exercise_id").field("name", map[string]any{"type": "string", "maxLength": 200}).enum("kind", "weight", "reps", "time", "cardio").
 		field("sets", map[string]any{"type": "array", "items": objectSchema(fitnessSet, ""), "minItems": 1, "maxItems": 100})
 	fitnessExercise["name"].(map[string]any)["description"] = "The exercise's name (\"bench\" finds Bench Press (Barbell)); matched to the person's exercises or the built-in list, an unknown name is added as their own. Or give exercise_id."
 	fitnessExercise["kind"].(map[string]any)["description"] = "Only for a name that is new: weight, reps (bodyweight), time or cardio."
@@ -35,11 +35,11 @@ func (b *mcpCatalogBuilder) fitness() {
 	fitnessLog["duration_min"].(map[string]any)["description"] = "How long it took in minutes (optional)."
 	fitnessLog["routine_id"].(map[string]any)["description"] = "The routine it followed, an id from pocket_fitness_routines (optional)."
 	fitnessLog["source_ref"].(map[string]any)["description"] = "Optional: your own reference; logging the same one again updates that workout instead of adding another."
-	// a change, not an addition (mcpChangePosts): it also goes to Pocket Health and ticks a Pocket Habits habit, and the same source_ref again updates
+	// a change, not an addition (ChangePosts): it also goes to Pocket Health and ticks a Pocket Habits habit, and the same source_ref again updates
 	b.write("fitness", "log_workout", "Log a finished workout (\"bench 3x8 at 80, then pull-ups 10, 8\"). One entry in exercises per exercise, one entry in sets per set: weight is ALWAYS kg, so \"3x8 at 80\" is three sets {\"weight\": 80, \"reps\": 8}; bodyweight reps are {\"reps\": 10}; a plank {\"duration_s\": 60}; a 5 km run in 26 min {\"distance_m\": 5000, \"duration_s\": 1560}. Records are worked out, Only workouts that happened (not in the future). The workout goes to Pocket Health, ticks the habit and counts toward the week; the answer has the workout, new records (with text) and the week (done of goal).", "POST", "/workouts/log", fitnessLog, "exercises")
 }
 
-func (b *mcpCatalogBuilder) nutrition() {
+func (b *builder) nutrition() {
 	// Pocket Nutrition: the person's food diary (what they ate each day, by meal, with calories and macros), water, goals, their foods and saved meals.
 	// Units: energy in kcal; protein, carbs, fat, fiber, sugar and sat_fat in grams; sodium in milligrams; water in millilitres. date is the local day YYYY-MM-DD; meal is breakfast, lunch, dinner or snacks.
 	b.read("nutrition", "summary", "Get today's food in short: totals (kcal; protein, carbs, fat, fiber, sugar, sat_fat in g; sodium in mg; the last four null when unknown), entries (how many foods logged), water_ml, goals (kcal, protein g, carbs g, fat g, fiber g, water ml, burned = kcal burned by exercise per Pocket Health, budget = the kcal goal plus burned when the person counts exercise), remaining (kcal, g and ml left to the goals; negative = over), this week (days logged, on goal, average kcal), streak (days in a row logged) and a one-line text.", "/summary", "")
@@ -50,7 +50,7 @@ func (b *mcpCatalogBuilder) nutrition() {
 	b.read("nutrition", "foods_search", "Find foods to log by name: the person's own foods first (most logged, favourites), then the built-in list (id 0, builtin = its key). Without q, the foods the person logs most at that meal. Each food has its numbers per 100 g (unit g), per 100 ml (unit ml) or per serving (unit serving): kcal, protein/carbs/fat g, sodium mg, and servings [{label (\"1 egg\"), amount in the unit}].", "/foods/search", "q meal")
 	b.read("nutrition", "meals", "List the person's saved meals (foods often eaten together, like \"usual breakfast\"): id, name, meal, notes, items (food, qty, serving, amount and numbers: kcal, macros g) and totals.", "/meals", "")
 	nutritionNumbers := []string{"kcal", "protein", "carbs", "fat", "fiber", "sugar"}
-	nutritionItem := mcpFields{}.field("name", map[string]any{"type": "string", "maxLength": 200}).integers("food_id").field("builtin", map[string]any{"type": "string", "maxLength": 100}).
+	nutritionItem := Fields{}.field("name", map[string]any{"type": "string", "maxLength": 200}).integers("food_id").field("builtin", map[string]any{"type": "string", "maxLength": 100}).
 		field("qty", map[string]any{"type": "number", "exclusiveMinimum": 0, "maximum": 1000}).field("serving", map[string]any{"type": "string", "maxLength": 100}).
 		field("amount", map[string]any{"type": "number", "exclusiveMinimum": 0, "maximum": 100000}).enum("unit", "g", "ml", "serving").
 		enum("meal", "breakfast", "lunch", "dinner", "snacks").field("note", map[string]any{"type": "string", "maxLength": 500}).booleans("save")
@@ -65,14 +65,14 @@ func (b *mcpCatalogBuilder) nutrition() {
 	nutritionItem["meal"].(map[string]any)["description"] = "Only when this item is in another meal than the rest."
 	nutritionItem["kcal"].(map[string]any)["description"] = "Only for a food that is not known (an error says so): the kcal of the whole item as eaten. Then protein, carbs, fat, fiber and sugar in grams, for the whole item, if known."
 	nutritionItem["save"].(map[string]any)["description"] = "With kcal: also keep it as one of the person's foods for next time."
-	nutritionLog := mcpFields{}.field("date", map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}-\d{2}$`, "description": "The local day YYYY-MM-DD it was eaten (today by default; not in the future)."}).
+	nutritionLog := Fields{}.field("date", map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}-\d{2}$`, "description": "The local day YYYY-MM-DD it was eaten (today by default; not in the future)."}).
 		enum("meal", "breakfast", "lunch", "dinner", "snacks").field("ref", map[string]any{"type": "string", "maxLength": 200}).
 		field("items", map[string]any{"type": "array", "items": objectSchema(nutritionItem, ""), "minItems": 1, "maxItems": 40})
 	nutritionLog["meal"].(map[string]any)["description"] = "breakfast, lunch, dinner or snacks (by the time of day when left out)."
 	nutritionLog["ref"].(map[string]any)["description"] = "Optional: your own reference; logging the same one again changes nothing (no double entries on a retry)."
-	// a change, not an addition (mcpChangePosts): the day's totals also go to Pocket Health
+	// a change, not an addition (ChangePosts): the day's totals also go to Pocket Health
 	b.write("nutrition", "log_food", "Log what the person ate in the food diary (\"two eggs and toast for breakfast\"). One item per food: {\"name\": \"egg\", \"qty\": 2}, {\"name\": \"toast\", \"qty\": 1}, with meal \"breakfast\". qty counts servings (2 eggs, 1 slice, 1 cup); amount + unit gives grams or millilitres instead (\"200 g of yoghurt\" = {\"name\": \"yoghurt\", \"amount\": 200, \"unit\": \"g\"}, \"300 ml milk\" = amount 300, unit ml). Known foods are worked out from the person's foods and the built-in list; a food not known (a dish, a restaurant meal) needs kcal for the whole item (and protein, carbs, fat in g if you can estimate them), else it is refused with a message saying so. The day's totals go to Pocket Health; the answer has the entries logged and the day (totals, goals, remaining kcal and macros, text).", "POST", "/entries/log", nutritionLog, "items")
-	nutritionWater := mcpFields{}.field("ml", map[string]any{"type": "integer", "minimum": -5000, "maximum": 5000, "description": "Millilitres to add (a glass ≈ 250, a bottle 500); a negative amount takes some off."})
-	// a change (mcpChangePosts): it alters the day's water total, which also goes to Pocket Health
+	nutritionWater := Fields{}.field("ml", map[string]any{"type": "integer", "minimum": -5000, "maximum": 5000, "description": "Millilitres to add (a glass ≈ 250, a bottle 500); a negative amount takes some off."})
+	// a change (ChangePosts): it alters the day's water total, which also goes to Pocket Health
 	b.write("nutrition", "add_water", "Add water the person drank to a day (date YYYY-MM-DD, usually today) in millilitres: \"two glasses\" ≈ 500, \"a litre\" = 1000. The answer is the day's total water in ml.", "POST", "/water/{date}/add", nutritionWater, "ml")
 }

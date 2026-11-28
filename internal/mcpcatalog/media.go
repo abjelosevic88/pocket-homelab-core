@@ -1,19 +1,19 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, media: bookshelf, voice, blog, photos, photolab, karaoke, podcasts, subtitles.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) bookshelf() {
+func (b *builder) bookshelf() {
 	b.read("bookshelf", "list", "Search books on your shelf.", "/books", "q status tag limit")
 	b.read("bookshelf", "get", "Read a book, review and reading progress.", "/books/{id}", "")
 	b.read("bookshelf", "reading", "Read what you are reading now: progress, pages read today, pace, days left and when each book will be finished.", "/reading/today", "")
 	book := textFields("title authors isbn13 isbn10 description tags review").integers("pages current_page").numbers("rating").enum("status", "want", "reading", "read", "abandoned")
 	b.write("bookshelf", "create", "Add a book to your shelf.", "POST", "/books", book, "title")
 	b.write("bookshelf", "update", "Update supplied book details, rating or review.", "PUT", "/books/{id}", book, "")
-	b.write("bookshelf", "progress", "Record your current page. This may change want-to-read to reading.", "POST", "/books/{id}/progress", mcpFields{}.integers("page"), "page")
+	b.write("bookshelf", "progress", "Record your current page. This may change want-to-read to reading.", "POST", "/books/{id}/progress", Fields{}.integers("page"), "page")
 }
 
-func (b *mcpCatalogBuilder) voice() {
+func (b *builder) voice() {
 	// Pocket Voice: voice memos recorded on the phone, written out on the server (whisper.cpp) and tidied by Pocket AI (title, summary, cleaned text, kind and actions:
 	// tasks, events, journal lines and expenses found in the memo), then sent to Pocket Notes, Tasks, Calendar or Money. Expense amounts here are major units (12.5 = 12.50).
 	b.read("voice", "summary", "Get a short overview of your voice memos: how many (all, in the inbox waiting to be filed, starred, still being written out, failed), minutes recorded, how many today, and the latest inbox memos with their summary and how many suggested actions wait to be sent.", "/summary", "")
@@ -22,7 +22,7 @@ func (b *mcpCatalogBuilder) voice() {
 	b.read("voice", "search", "Search your voice memos' titles and words (1 to 200 characters, accents ignored).", "/search", "q limit")
 	b.read("voice", "day", "Read one day's voice memos, oldest first, each with its time, length, summary, text and where it was sent: what Pocket Day puts in the journal.", "/day/{date}", "")
 	b.read("voice", "tags", "List the tags on your voice memos with how many memos have each.", "/tags", "")
-	memoFields := func(text string) mcpFields {
+	memoFields := func(text string) Fields {
 		f := textFields("title tags recorded_at "+text).enum("kind", "note", "todo", "idea", "journal", "meeting", "shopping", "reminder")
 		f["tags"].(map[string]any)["description"] = "Comma-separated, e.g. \"work, ideas\"; replaces all tags."
 		f["recorded_at"].(map[string]any)["description"] = "RFC 3339 time, e.g. 2026-11-05T09:30:00+01:00."
@@ -43,7 +43,7 @@ func (b *mcpCatalogBuilder) voice() {
 	b.write("voice", "send_memo", "Send a memo, or one action found in it, into the person's own Pocket apps through Voice's links: to note (a new Pocket Notes note with the tidy text; title, text and folder optional), daily (a line in today's daily note; a journal action goes here with its text), task (Pocket Tasks: title required; due, notes, list_id), event (Pocket Calendar: title and start required; end, location, calendar_id) or expense (Pocket Money: title and amount required, amount in major units here; currency, date, account_id, category_id). Prefer the actions the AI already found (pocket_voice_get_memo): pass action = its index with its fields. Lists, calendars and accounts default to the person's Voice settings. This creates things in other apps: always ask first. Returns sent (app, kind, title, url) and the memo.", "POST", "/memos/{id}/send", send, "to")
 }
 
-func (b *mcpCatalogBuilder) blog() {
+func (b *builder) blog() {
 	// Pocket Blog: the person's own blogs (several per person), posts and pages in Markdown, drafts until published, comments readers wrote and readers counted per day.
 	b.read("blog", "summary", "Get a short overview of your blogs: each blog with its public address, published posts, drafts and comments waiting; readers in the last 7 days; the latest drafts, scheduled posts and recently published posts with their readers.", "/summary", "")
 	b.read("blog", "blogs", "List your blogs with their public address (url), look (theme, accent), language, who can read them (visibility public|unlisted|private), comment mode and counts.", "/blogs", "")
@@ -55,7 +55,7 @@ func (b *mcpCatalogBuilder) blog() {
 	b.read("blog", "day", "Read what happened on your blog on one day: posts published and posts written, readers and comments.", "/day/{date}", "")
 	b.read("blog", "tags", "List the tags on a blog's posts with how many posts have each (blog = a blog id; default your first blog).", "/tags", "blog")
 	b.read("blog", "ideas", "Things the person did lately in their other Pocket apps that would make a good post (a trip they came back from, a book they finished, a place they loved, a recipe they cooked, a note tagged #blog), with why.", "/ideas", "")
-	postFields := func() mcpFields {
+	postFields := func() Fields {
 		f := textFields("title body excerpt tags seo_description").enum("kind", "post", "page").booleans("featured comments in_menu")
 		f["body"].(map[string]any)["description"] = "The post in Markdown: ## headings, paragraphs, - lists, **bold**, > quotes, links, ![alt](url) pictures; a YouTube or Vimeo link alone on a line becomes the video. No HTML (it is not shown). No # title line: the title is separate."
 		f["tags"].(map[string]any)["description"] = "Comma-separated, e.g. \"travel, bosnia\"; replaces all tags."
@@ -70,23 +70,23 @@ func (b *mcpCatalogBuilder) blog() {
 	b.write("blog", "reply_comment", "Answer a reader's comment (id = the comment) as the blog's author; a waiting comment is approved with it. The answer is public: always ask first and show the text.", "POST", "/comments/{id}/reply", textFields("body"), "body")
 }
 
-func (b *mcpCatalogBuilder) photos() {
+func (b *builder) photos() {
 	b.read("photos", "search", "Search the person's photo library in Pocket Photos: newest first, or the best matches for a description when q is set (smart search on what is in the photo: \"beach at sunset\", \"dog in the snow\"); favorites=1 for favourites only; type photo (default) or video; limit up to 100 (30). Each: id, title (file name), kind, taken_at, place, width, height, favorite, item_url (opens the photo in Pocket Photos) and thumb_url. To edit one, pass its id to pocket_photolab_add_pictures with source photos.", "/photos", "q favorites type limit")
 	b.read("photos", "get", "Read one photo from Pocket Photos (id = its asset id from pocket_photos_search or a Pocket Photos link ?photo=<id>): title, taken_at, place, latitude/longitude, camera, description, the people recognised in it, size, favorite, item_url and thumb_url.", "/photos/{id}", "")
 	b.read("photos", "view", "Look at one photo from Pocket Photos (id = its asset id from pocket_photos_search or a Pocket Photos link ?photo=<id>): it comes back as an image you can see (screen size, large ones scaled to 1568 px), so you can say what is in it, read text in it or describe it.", "/photos/{id}/picture", "").FileResponse = true
 }
 
-func (b *mcpCatalogBuilder) photolab() {
+func (b *builder) photolab() {
 	b.read("photolab", "summary", "Get Photo Lab at a glance: how many pictures, edited, favourites, own looks and saved copies, the storage used, the latest pictures worked on and the latest copies saved (to the device, Pocket Photos or Pocket Files).", "/home", "")
 	b.read("photolab", "pictures", "List the pictures in Photo Lab, the person's picture editor. q searches names, original file names and notes; show edited|unedited|favorites|photos|files|upload|collage|copy; sort recent|added|taken|title|size. Each: id, title, width, height, source (photos = from Pocket Photos, with source_ref its asset id), edited, favorite, taken_at, camera, exports, updated_at.", "/images", "q show sort limit offset")
 	b.read("photolab", "get_picture", "Read one picture: its details and its edit (recipe: crop, turn, sliders, look, effects, text and drawings, frame), its versions count, and item_url to open it in the editor.", "/images/{id}", "")
 	b.read("photolab", "looks", "List the person's own looks (saved light, colour and effects) by name. Built-in looks are: vivid, warm, cool, golden, teal-orange, film, fade, matte, pastel, chrome, dramatic, vintage, lomo, summer, winter, night, mono, noir, silver, sepia.", "/presets", "")
 	b.read("photolab", "history", "List the copies saved out of Photo Lab, newest first: title, format, width, height, bytes, destination (download, photos, files), target (the new photo's id or the file's path).", "/exports", "limit")
-	labImport := mcpFields{}.enum("source", "photos", "files").strings("ids paths").field("space", map[string]any{"type": "string", "maxLength": 200, "description": "Pocket Files: the place, \"home\" for My files (default)."})
+	labImport := Fields{}.enum("source", "photos", "files").strings("ids paths").field("space", map[string]any{"type": "string", "maxLength": 200, "description": "Pocket Files: the place, \"home\" for My files (default)."})
 	labImport["ids"].(map[string]any)["description"] = "Pocket Photos asset ids (from Pocket Photos), up to 100."
 	labImport["paths"].(map[string]any)["description"] = "Pocket Files paths like /Pictures/beach.jpg, up to 100."
 	b.write("photolab", "add_pictures", "Bring pictures into Photo Lab to edit: from Pocket Photos (source photos, ids) or Pocket Files (source files, paths). Pictures already there are not added twice. Returns them with their ids and, for one, its url in the editor.", "POST", "/images/import", labImport, "source")
-	labApply := mcpFields{}.field("ids", arraySchema(map[string]any{"type": "integer", "minimum": 1})).
+	labApply := Fields{}.field("ids", arraySchema(map[string]any{"type": "integer", "minimum": 1})).
 		field("look", map[string]any{"type": "string", "maxLength": 80, "description": "A built-in look (vivid, warm, cool, golden, teal-orange, film, fade, matte, pastel, chrome, dramatic, vintage, lomo, summer, winter, night, mono, noir, silver, sepia), the name of one of the person's own looks, or none to take the look off."}).
 		field("strength", map[string]any{"type": "number", "minimum": 0, "maximum": 100, "description": "How strong a built-in look is, 0-100 (default 80)."}).
 		field("adjust", map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "number"}, "description": "Sliders to set, -100..100 (hue -180..180; sharpen, denoise, grain, fade, blur 0..100): exposure, brightness, contrast, highlights, shadows, whites, blacks, temperature (warmth), tint, vibrance, saturation, hue, clarity, dehaze, sharpen, denoise, vignette, grain, fade, blur. 0 resets one."}).
@@ -102,7 +102,7 @@ func (b *mcpCatalogBuilder) photolab() {
 	b.write("photolab", "apply", "Change the edit of one or more Photo Lab pictures: put on a look, set sliders, crop to a shape, turn, straighten, black and white, a border, a size. Originals never change and every change can be undone in the editor; the new look is drawn the next time Photo Lab is open. Returns the pictures with their edits.", "POST", "/images/apply", labApply, "ids")
 }
 
-func (b *mcpCatalogBuilder) karaoke() {
+func (b *builder) karaoke() {
 	b.read("karaoke", "summary", "Get Pocket Karaoke at a glance: how many songs and nights, what was sung this week, the night on now (with its join code and how many wait) and the next one planned, with links.", "/summary", "")
 	b.read("karaoke", "songs", "List or search the person's karaoke songs (title, artist, language, where from: upload, youtube, music, files, link; whether they have words; best score). q searches title, artist and tags; favourite=1, no_words=1, book=ID, sort = title|artist|added|sung|plays.", "/songs", "q source language favourite no_words book sort limit")
 	b.read("karaoke", "song", "Read one song: its details, its words (LRC, timed or not) and who sang it with the scores.", "/songs/{id}", "")
@@ -126,22 +126,22 @@ func (b *mcpCatalogBuilder) karaoke() {
 	b.write("karaoke", "queue_song", "Put one of the person's songs in a night's queue for someone (id = the night; song_id from songs). It goes round fairly unless front is true.", "POST", "/nights/{id}/queue", kq, "song_id")
 }
 
-func (b *mcpCatalogBuilder) podcasts() {
+func (b *builder) podcasts() {
 	b.read("podcasts", "subscriptions", "List your podcast subscriptions.", "/podcasts", "q kind sort")
 	b.read("podcasts", "episodes", "Search episodes in your library.", "/episodes", "q podcast status saved queued limit offset")
 	b.read("podcasts", "get_episode", "Read an episode and its show notes.", "/episodes/{id}", "")
 	b.read("podcasts", "queue", "Read your listening queue.", "/queue", "")
 	b.write("podcasts", "subscribe", "Subscribe to a podcast feed URL. The application fetches the feed.", "POST", "/podcasts", textFields("url title"), "url")
-	b.write("podcasts", "favorite", "Set a podcast's favorite flag.", "POST", "/podcasts/{id}/favorite", mcpFields{}.booleans("favorite"), "favorite")
+	b.write("podcasts", "favorite", "Set a podcast's favorite flag.", "POST", "/podcasts/{id}/favorite", Fields{}.booleans("favorite"), "favorite")
 	b.write("podcasts", "save_episode", "Save an episode to your saved list.", "POST", "/episodes/{id}/save", nil, "")
 	b.write("podcasts", "queue_episode", "Add an episode to your listening queue.", "POST", "/episodes/{id}/queue", nil, "")
 }
 
-func (b *mcpCatalogBuilder) subtitles() {
+func (b *builder) subtitles() {
 	b.read("subtitles", "titles", "List titles in the subtitle library.", "/library/titles", "q limit offset")
 	b.read("subtitles", "files", "List subtitle files.", "/library/files", "q title lang status library season limit offset")
 	b.read("subtitles", "get_file", "Read a subtitle file's metadata.", "/files/{id}/", "")
 	b.read("subtitles", "text", "Read subtitle text (up to the application's preview limit).", "/files/{id}/text", "").TextResponse = true
-	b.write("subtitles", "nudge", "Shift the timing of one subtitle file by a signed millisecond offset; creates the application's normal backup.", "POST", "/files/{id}/nudge", mcpFields{"ms": map[string]any{"type": "integer", "minimum": -60000, "maximum": 60000}}, "ms")
+	b.write("subtitles", "nudge", "Shift the timing of one subtitle file by a signed millisecond offset; creates the application's normal backup.", "POST", "/files/{id}/nudge", Fields{"ms": map[string]any{"type": "integer", "minimum": -60000, "maximum": 60000}}, "ms")
 	b.write("subtitles", "pin", "Pin a subtitle file with a note.", "POST", "/files/{id}/pin", textFields("note"), "note")
 }

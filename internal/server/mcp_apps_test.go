@@ -483,7 +483,7 @@ func TestMCPAIScheduleTools(t *testing.T) {
 			t.Fatalf("update_schedule must not change %s", f)
 		}
 	}
-	if err := update.resolved.Validate(map[string]any{"schedule": 2, "request_id": "0123456789abcdef", "data": map[string]any{"mode": "bypassPermissions"}}); err == nil {
+	if err := update.Resolved.Validate(map[string]any{"schedule": 2, "request_id": "0123456789abcdef", "data": map[string]any{"mode": "bypassPermissions"}}); err == nil {
 		t.Fatal("update_schedule accepted a permission-mode change")
 	}
 	var create *mcpAppTool
@@ -496,12 +496,12 @@ func TestMCPAIScheduleTools(t *testing.T) {
 		t.Fatalf("create_schedule: %+v", create)
 	}
 	ok := map[string]any{"name": "PRs", "prompt": "Fix my PRs", "spec": "daily 06:00", "provider": "claude", "mode": "auto", "host_id": 2, "cwd": "/work/x"}
-	if err := create.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := create.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("create_schedule refused a plain schedule: %v", err)
 	}
 	for _, mode := range []string{"bypassPermissions", "full-access"} {
 		bad := map[string]any{"name": "x", "prompt": "y", "spec": "daily 06:00", "mode": mode}
-		if err := create.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := create.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("create_schedule accepted mode %s", mode)
 		}
 	}
@@ -660,7 +660,7 @@ func TestMCPFitnessLogWorkout(t *testing.T) {
 		map[string]any{"name": "Pull Up", "sets": []any{map[string]any{"reps": 10}, map[string]any{"reps": 8, "type": "failure"}}},
 		map[string]any{"exercise_id": 70, "sets": []any{map[string]any{"distance_m": 5000, "duration_s": 1560}}},
 	}}
-	if err := log.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := log.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("log_workout refused a plain workout: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -670,7 +670,7 @@ func TestMCPFitnessLogWorkout(t *testing.T) {
 		{"exercises": []any{map[string]any{"name": "bench", "sets": []any{map[string]any{"reps": 8, "type": "superset"}}}}},
 		{"feel": 9, "exercises": []any{map[string]any{"name": "bench", "sets": []any{map[string]any{"reps": 8}}}}},
 	} {
-		if err := log.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := log.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("log_workout accepted %v", bad)
 		}
 	}
@@ -709,7 +709,7 @@ func TestMCPNutritionLogFood(t *testing.T) {
 		map[string]any{"name": "Grandma's pie", "kcal": 420, "protein": 12, "save": true, "meal": "snacks"},
 		map[string]any{"food_id": 7, "qty": 1},
 	}}
-	if err := log.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := log.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("log_food refused a plain breakfast: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -722,11 +722,11 @@ func TestMCPNutritionLogFood(t *testing.T) {
 		{"items": []any{map[string]any{"name": "egg", "qty": 0}}},
 		{"items": []any{map[string]any{"name": "pie", "kcal": -10}}},
 	} {
-		if err := log.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := log.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("log_food accepted %v", bad)
 		}
 	}
-	if err := water.resolved.Validate(map[string]any{"date": "2026-11-05", "request_id": "0123456789abcdef", "data": map[string]any{"ml": 500}}); err != nil {
+	if err := water.Resolved.Validate(map[string]any{"date": "2026-11-05", "request_id": "0123456789abcdef", "data": map[string]any{"ml": 500}}); err != nil {
 		t.Fatalf("add_water refused two glasses: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -734,7 +734,7 @@ func TestMCPNutritionLogFood(t *testing.T) {
 		{"date": "2026-11-05", "request_id": "0123456789abcdef", "data": map[string]any{"ml": 9000}},
 		{"date": "today", "request_id": "0123456789abcdef", "data": map[string]any{"ml": 250}},
 	} {
-		if err := water.resolved.Validate(bad); err == nil {
+		if err := water.Resolved.Validate(bad); err == nil {
 			t.Fatalf("add_water accepted %v", bad)
 		}
 	}
@@ -764,7 +764,7 @@ func TestMCPCRMTools(t *testing.T) {
 	// "Bistro Sara wants a website, about 4,500 euros; call Ana on Monday"
 	ok := map[string]any{"title": "Website for Bistro Sara", "amount": 4500, "currency": "EUR", "contact_name": "Ana", "contact_email": "ana@bistro.example",
 		"company": "Bistro Sara", "next_action": "Call Ana about the quote", "next_due": "2026-11-09", "stage": "Talking", "source": "referral", "note": "Met at the fair"}
-	if err := lead.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := lead.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("add_lead refused a plain lead: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -775,14 +775,14 @@ func TestMCPCRMTools(t *testing.T) {
 		{"title": "x", "source": "linkedin"},
 		{"title": "x", "stage_id": 2},
 	} {
-		if err := lead.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := lead.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("add_lead accepted %v", bad)
 		}
 	}
-	if err := note.resolved.Validate(map[string]any{"id": 12, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "call", "title": "Called Ana", "body": "She liked the quote"}}); err != nil {
+	if err := note.Resolved.Validate(map[string]any{"id": 12, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "call", "title": "Called Ana", "body": "She liked the quote"}}); err != nil {
 		t.Fatalf("add_note refused a call: %v", err)
 	}
-	if err := note.resolved.Validate(map[string]any{"id": 12, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "won", "body": "x"}}); err == nil {
+	if err := note.Resolved.Validate(map[string]any{"id": 12, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "won", "body": "x"}}); err == nil {
 		t.Fatal("add_note accepted kind won: only the app writes those lines")
 	}
 }
@@ -818,7 +818,7 @@ func TestMCPLeagueTools(t *testing.T) {
 	}
 	// "I'm in for Tuesday"
 	for _, ok := range []map[string]any{{"answer": "in"}, {"answer": "maybe", "note": "10 min late"}, {"answer": "out"}, {"answer": ""}} {
-		if err := ans.resolved.Validate(map[string]any{"id": 31, "request_id": "0123456789abcdef", "data": ok}); err != nil {
+		if err := ans.Resolved.Validate(map[string]any{"id": 31, "request_id": "0123456789abcdef", "data": ok}); err != nil {
 			t.Fatalf("answer refused %v: %v", ok, err)
 		}
 	}
@@ -830,7 +830,7 @@ func TestMCPLeagueTools(t *testing.T) {
 		{"answer": "in", "body": "see you there"},
 		{"answer": "in", "note": strings.Repeat("x", 121)},
 	} {
-		if err := ans.resolved.Validate(map[string]any{"id": 31, "request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := ans.Resolved.Validate(map[string]any{"id": 31, "request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("answer accepted %v", bad)
 		}
 	}
@@ -857,11 +857,11 @@ func TestMCPLeagueTournaments(t *testing.T) {
 		t.Fatalf("get_tournament: %+v", one)
 	}
 	for _, bad := range []map[string]any{{"group_id": 0}, {"group_id": "../x"}, {"status": "live"}} {
-		if list.resolved.Validate(bad) == nil {
+		if list.Resolved.Validate(bad) == nil {
 			t.Fatalf("tournaments accepted %v", bad)
 		}
 	}
-	if one.resolved.Validate(map[string]any{}) == nil {
+	if one.Resolved.Validate(map[string]any{}) == nil {
 		t.Fatal("get_tournament without id")
 	}
 	f := newOAuthFixture(t)
@@ -924,7 +924,7 @@ func TestMCPTablesTools(t *testing.T) {
 	}
 	// "Add Fern to my plants, water every 7 days, next on Monday"
 	ok := map[string]any{"values": map[string]any{"Name": "Fern", "Every (days)": 7, "Next water": "2026-11-09", "Room": "Kitchen", "Tags": []any{"shade", "easy"}, "Indoor": true}}
-	if err := add.resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := add.Resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("add_row refused a plain row: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -934,11 +934,11 @@ func TestMCPTablesTools(t *testing.T) {
 		{"values": map[string]any{"Name": map[string]any{"nested": 1}}},
 		{"fields": map[string]any{"Name": "Fern"}},
 	} {
-		if err := add.resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := add.Resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("add_row accepted %v", bad)
 		}
 	}
-	if tools["pocket_tables_rows"].resolved.Validate(map[string]any{"id": 3, "query": map[string]any{"view": "Grid"}}) == nil {
+	if tools["pocket_tables_rows"].Resolved.Validate(map[string]any{"id": 3, "query": map[string]any{"view": "Grid"}}) == nil {
 		t.Fatal("rows took a view by name: it is the view's id")
 	}
 
@@ -1017,7 +1017,7 @@ func TestMCPRentalsTools(t *testing.T) {
 		t.Fatalf("add_note: %+v", note)
 	}
 	// "The kitchen tap in flat 2 is dripping, Ana says since Monday"
-	if err := repair.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"property_id": 2, "unit_id": 11, "title": "Kitchen tap drips", "details": "Ana says since Monday", "priority": "normal"}}); err != nil {
+	if err := repair.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"property_id": 2, "unit_id": 11, "title": "Kitchen tap drips", "details": "Ana says since Monday", "priority": "normal"}}); err != nil {
 		t.Fatalf("report_repair refused a plain repair: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -1028,11 +1028,11 @@ func TestMCPRentalsTools(t *testing.T) {
 		{"property_id": 2, "title": "Tap", "cost": 5000},
 		{"property_id": "Main Street", "title": "Tap"},
 	} {
-		if err := repair.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := repair.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("report_repair accepted %v", bad)
 		}
 	}
-	if err := note.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"lease_id": 4, "kind": "call", "title": "Called Ana about the rent", "body": "Pays on Friday"}}); err != nil {
+	if err := note.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"lease_id": 4, "kind": "call", "title": "Called Ana about the rent", "body": "Pays on Friday"}}); err != nil {
 		t.Fatalf("add_note refused a call: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -1040,11 +1040,11 @@ func TestMCPRentalsTools(t *testing.T) {
 		{"lease_id": 4, "kind": "lease", "title": "x"},
 		{"lease_id": 4, "kind": "note", "title": "x", "at": "2026-11-07"},
 	} {
-		if err := note.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := note.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("add_note accepted %v", bad)
 		}
 	}
-	if tools["pocket_rentals_rent"].resolved.Validate(map[string]any{"query": map[string]any{"month": "November"}}) == nil {
+	if tools["pocket_rentals_rent"].Resolved.Validate(map[string]any{"query": map[string]any{"month": "November"}}) == nil {
 		t.Fatal("rent took a month by name: it is YYYY-MM")
 	}
 
@@ -1112,10 +1112,10 @@ func TestMCPTrailsTools(t *testing.T) {
 	}
 	// "We hike Trebević on Saturday at 8 with Ana, back by five"
 	ok := map[string]any{"route_id": 3, "date": "2026-11-14", "start_time": "08:00", "back_by": "2026-11-14T17:00", "people": []any{map[string]any{"name": "Ana", "email": "ana@example.com"}}, "notes": "Meet at the cable car"}
-	if err := plan.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := plan.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("plan_outing refused a plain plan: %v", err)
 	}
-	if err := plan.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "Run by the river", "activity": "run", "date": "2026-11-09"}}); err != nil {
+	if err := plan.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "Run by the river", "activity": "run", "date": "2026-11-09"}}); err != nil {
 		t.Fatalf("plan_outing refused an outing without a route: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -1131,24 +1131,24 @@ func TestMCPTrailsTools(t *testing.T) {
 		{"route_id": 3, "date": "2026-11-14", "activity": "swim"},
 		{"route_id": 3, "date": "2026-11-14", "people": []any{map[string]any{"email": "ana@example.com"}}},
 	} {
-		if err := plan.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := plan.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("plan_outing accepted %v", bad)
 		}
 	}
 	for _, action := range []string{"start", "back", "done", "cancel"} {
-		if err := status.resolved.Validate(map[string]any{"id": 14, "action": action, "request_id": "0123456789abcdef", "data": map[string]any{}}); err != nil {
+		if err := status.Resolved.Validate(map[string]any{"id": 14, "action": action, "request_id": "0123456789abcdef", "data": map[string]any{}}); err != nil {
 			t.Fatalf("outing_status refused %s: %v", action, err)
 		}
 	}
 	for _, action := range []any{"plan", "delete", "../x", 1} {
-		if status.resolved.Validate(map[string]any{"id": 14, "action": action, "request_id": "0123456789abcdef", "data": map[string]any{}}) == nil {
+		if status.Resolved.Validate(map[string]any{"id": 14, "action": action, "request_id": "0123456789abcdef", "data": map[string]any{}}) == nil {
 			t.Fatalf("outing_status took %v", action)
 		}
 	}
-	if tools["pocket_trails_outings"].resolved.Validate(map[string]any{"query": map[string]any{"status": "planned,soon"}}) == nil {
+	if tools["pocket_trails_outings"].Resolved.Validate(map[string]any{"query": map[string]any{"status": "planned,soon"}}) == nil {
 		t.Fatal("outings took a status Trails does not have")
 	}
-	if tools["pocket_trails_stats"].resolved.Validate(map[string]any{"query": map[string]any{"year": "this year"}}) == nil {
+	if tools["pocket_trails_stats"].Resolved.Validate(map[string]any{"query": map[string]any{"year": "this year"}}) == nil {
 		t.Fatal("stats took a year in words: it is YYYY")
 	}
 
@@ -1233,7 +1233,7 @@ func TestMCPJobsTools(t *testing.T) {
 		"url": "https://jobs.example/1", "min_amount": 70000, "max_amount": 85000, "currency": "EUR", "salary_period": "year", "source": "linkedin",
 		"excitement": 4, "apply_by": "2026-12-01", "stage": "applied", "contact_name": "Julia", "contact_email": "julia@example.com",
 		"next_action": "Follow up", "next_due": "2026-11-15", "note": "Found on LinkedIn"}
-	if err := add.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := add.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("add_job refused a plain job: %v", err)
 	}
 	for _, bad := range []map[string]any{
@@ -1245,22 +1245,22 @@ func TestMCPJobsTools(t *testing.T) {
 		{"title": "x", "apply_by": "Friday"},
 		{"title": "x", "currency": "euro"},
 	} {
-		if err := add.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := add.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("add_job accepted %v", bad)
 		}
 	}
-	if err := note.resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "call", "title": "Called Julia"}}); err != nil {
+	if err := note.Resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "call", "title": "Called Julia"}}); err != nil {
 		t.Fatalf("add_note refused a call: %v", err)
 	}
-	if err := note.resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "hired", "title": "x"}}); err == nil {
+	if err := note.Resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": map[string]any{"kind": "hired", "title": "x"}}); err == nil {
 		t.Fatal("add_note accepted kind hired: only the app writes those lines")
 	}
 	good := map[string]any{"kind": "video", "date": "2026-11-12", "time": "14:30", "minutes": 45, "location": "https://meet.example/x", "with_people": "Julia"}
-	if err := iv.resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": good}); err != nil {
+	if err := iv.Resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": good}); err != nil {
 		t.Fatalf("add_interview refused: %v", err)
 	}
 	for _, bad := range []map[string]any{{"kind": "video"}, {"date": "2026-11-12", "time": "2pm"}, {"date": "2026-11-12", "kind": "chat"}, {"date": "2026-11-12", "minutes": 2}} {
-		if err := iv.resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": bad}); err == nil {
+		if err := iv.Resolved.Validate(map[string]any{"id": 3, "request_id": "0123456789abcdef", "data": bad}); err == nil {
 			t.Fatalf("add_interview accepted %v", bad)
 		}
 	}
@@ -1278,15 +1278,15 @@ func TestMCPPhotoLabTools(t *testing.T) {
 		t.Fatalf("photolab tools: %d %+v %+v", len(tools), apply, add)
 	}
 	ok := map[string]any{"ids": []any{3, 4}, "look": "film", "strength": 60, "adjust": map[string]any{"exposure": 20}, "aspect": "4:5", "rotate": 90, "black_and_white": true, "long_edge": 1080}
-	if err := apply.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
+	if err := apply.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": ok}); err != nil {
 		t.Fatalf("apply refused a plain change: %v", err)
 	}
 	for _, bad := range []map[string]any{{"look": "film"}, {"ids": []any{1}, "aspect": "7:3"}, {"ids": []any{1}, "rotate": 45}, {"ids": []any{1}, "url": "x"}} {
-		if apply.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}) == nil {
+		if apply.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": bad}) == nil {
 			t.Fatalf("apply took %v", bad)
 		}
 	}
-	if err := add.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"source": "photos", "ids": []any{"0b1c2d3e-0000-4000-8000-000000000001"}}}); err != nil {
+	if err := add.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"source": "photos", "ids": []any{"0b1c2d3e-0000-4000-8000-000000000001"}}}); err != nil {
 		t.Fatalf("add_pictures: %v", err)
 	}
 }
@@ -1305,10 +1305,10 @@ func TestMCPPhotosTools(t *testing.T) {
 	if len(tools) != 3 || search == nil || search.Kind != "read" || search.Path != "/photos" || get == nil || get.Path != "/photos/{id}" {
 		t.Fatalf("photos tools: %d %+v %+v", len(tools), search, get)
 	}
-	if err := search.resolved.Validate(map[string]any{"query": map[string]any{"q": "beach", "limit": 15}}); err != nil {
+	if err := search.Resolved.Validate(map[string]any{"query": map[string]any{"q": "beach", "limit": 15}}); err != nil {
 		t.Fatalf("search: %v", err)
 	}
-	if err := get.resolved.Validate(map[string]any{"id": "0b1c2d3e-0000-4000-8000-000000000001"}); err != nil {
+	if err := get.Resolved.Validate(map[string]any{"id": "0b1c2d3e-0000-4000-8000-000000000001"}); err != nil {
 		t.Fatalf("get: %v", err)
 	}
 }
@@ -1324,10 +1324,10 @@ func TestMCPRoomsTools(t *testing.T) {
 	if len(tools) != 13 || fit == nil || fit.Kind != "read" || fit.Path != "/fit" || piece == nil || piece.Kind != "add" {
 		t.Fatalf("rooms tools: %d %+v %+v", len(tools), fit, piece)
 	}
-	if err := piece.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"name": "Sofa", "width": 228, "depth": 95, "height": 83, "status": "want"}}); err != nil {
+	if err := piece.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"name": "Sofa", "width": 228, "depth": 95, "height": 83, "status": "want"}}); err != nil {
 		t.Fatalf("add_piece refused a sofa: %v", err)
 	}
-	if piece.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"name": "Sofa"}}) == nil {
+	if piece.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"name": "Sofa"}}) == nil {
 		t.Fatal("add_piece took a piece without its size")
 	}
 }
@@ -1343,10 +1343,10 @@ func TestMCPPuzzlecraftTools(t *testing.T) {
 	if len(tools) != 15 || mk == nil || mk.Kind != "add" || tools["pocket_puzzlecraft_today"] == nil {
 		t.Fatalf("puzzlecraft tools: %d %+v", len(tools), mk)
 	}
-	if err := mk.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"kind": "sudoku", "level": "hard"}}); err != nil {
+	if err := mk.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"kind": "sudoku", "level": "hard"}}); err != nil {
 		t.Fatalf("make_puzzle refused a sudoku: %v", err)
 	}
-	if mk.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"kind": "chess"}}) == nil {
+	if mk.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"kind": "chess"}}) == nil {
 		t.Fatal("make_puzzle took an unknown kind")
 	}
 }
@@ -1362,10 +1362,10 @@ func TestMCPForumTools(t *testing.T) {
 	if len(tools) != 13 || st == nil || st.Kind != "add" || tools["pocket_forum_reply"] == nil || tools["pocket_forum_topics"] == nil {
 		t.Fatalf("forum tools: %d %+v", len(tools), st)
 	}
-	if err := st.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"forum": "family", "title": "Sunday lunch", "body": "Who is in?"}}); err != nil {
+	if err := st.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"forum": "family", "title": "Sunday lunch", "body": "Who is in?"}}); err != nil {
 		t.Fatalf("start_topic refused a topic: %v", err)
 	}
-	if st.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"forum": "family", "title": "x", "body": "y", "kind": "announcement"}}) == nil {
+	if st.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"forum": "family", "title": "x", "body": "y", "kind": "announcement"}}) == nil {
 		t.Fatal("start_topic took an announcement")
 	}
 }
@@ -1381,10 +1381,10 @@ func TestMCPCapsuleTools(t *testing.T) {
 	if len(tools) != 10 || add == nil || add.Kind != "add" || tools["pocket_capsule_start_capsule"] == nil || tools["pocket_capsule_capsule"] == nil {
 		t.Fatalf("capsule tools: %d %+v", len(tools), add)
 	}
-	if err := add.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "id": 3, "data": map[string]any{"kind": "letter", "body": "Dear future me"}}); err != nil {
+	if err := add.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "id": 3, "data": map[string]any{"kind": "letter", "body": "Dear future me"}}); err != nil {
 		t.Fatalf("add_to_capsule refused a letter: %v", err)
 	}
-	if add.resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "id": 3, "data": map[string]any{"kind": "seal"}}) == nil {
+	if add.Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "id": 3, "data": map[string]any{"kind": "seal"}}) == nil {
 		t.Fatal("add_to_capsule took an unknown kind")
 	}
 	for name := range tools {
@@ -1409,11 +1409,11 @@ func TestMCPSlidesTools(t *testing.T) {
 		map[string]any{"layout": "title", "title": "Team update"},
 		map[string]any{"layout": "poll", "title": "Which first?", "data": map[string]any{"options": []any{"A", "B"}, "correct": 1}},
 	}}}
-	if err := mk.resolved.Validate(ok); err != nil {
+	if err := mk.Resolved.Validate(ok); err != nil {
 		t.Fatalf("make_deck refused a deck: %v", err)
 	}
 	bad := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "x", "slides": []any{map[string]any{"layout": "video"}}}}
-	if mk.resolved.Validate(bad) == nil {
+	if mk.Resolved.Validate(bad) == nil {
 		t.Fatal("make_deck took an unknown layout")
 	}
 	for name := range tools {
@@ -1447,11 +1447,11 @@ func TestMCPMathTools(t *testing.T) {
 		t.Fatalf("math tools: %d", len(tools))
 	}
 	ok := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "Trip", "cells": []any{map[string]any{"kind": "calc", "body": "2 * 320 km"}}}}
-	if err := tools["pocket_math_make_notebook"].resolved.Validate(ok); err != nil {
+	if err := tools["pocket_math_make_notebook"].Resolved.Validate(ok); err != nil {
 		t.Fatalf("make_notebook refused: %v", err)
 	}
 	bad := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "x", "cells": []any{map[string]any{"kind": "video"}}}}
-	if tools["pocket_math_make_notebook"].resolved.Validate(bad) == nil {
+	if tools["pocket_math_make_notebook"].Resolved.Validate(bad) == nil {
 		t.Fatal("make_notebook took an unknown cell kind")
 	}
 	for name := range tools {
@@ -1472,11 +1472,11 @@ func TestMCPKaraokeTools(t *testing.T) {
 		t.Fatalf("karaoke tools: %d", len(tools))
 	}
 	ok := map[string]any{"request_id": "0123456789abcdef", "id": 3, "data": map[string]any{"song_id": 12, "singer": "Ana"}}
-	if err := tools["pocket_karaoke_queue_song"].resolved.Validate(ok); err != nil {
+	if err := tools["pocket_karaoke_queue_song"].Resolved.Validate(ok); err != nil {
 		t.Fatalf("queue_song refused: %v", err)
 	}
 	bad := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "x", "rotation": "random"}}
-	if tools["pocket_karaoke_plan_night"].resolved.Validate(bad) == nil {
+	if tools["pocket_karaoke_plan_night"].Resolved.Validate(bad) == nil {
 		t.Fatal("plan_night took an unknown rotation")
 	}
 	for name := range tools {
@@ -1497,10 +1497,10 @@ func TestMCPPrintFarmTools(t *testing.T) {
 		t.Fatalf("printfarm tools: %d", len(tools))
 	}
 	ok := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"model_id": 4, "quantity": 2, "material": "PETG"}}
-	if err := tools["pocket_printfarm_add_job"].resolved.Validate(ok); err != nil {
+	if err := tools["pocket_printfarm_add_job"].Resolved.Validate(ok); err != nil {
 		t.Fatalf("add_job refused: %v", err)
 	}
-	if tools["pocket_printfarm_add_spool"].resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"count": 2}}) == nil {
+	if tools["pocket_printfarm_add_spool"].Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"count": 2}}) == nil {
 		t.Fatal("add_spool took no filament_id")
 	}
 	for name, op := range tools {
@@ -1522,13 +1522,13 @@ func TestMCPGameBuilderTools(t *testing.T) {
 	}
 	ok := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"template": "quiz", "title": "Animals", "size": "tall",
 		"questions": []any{map[string]any{"q": "How many legs does a spider have?", "answers": []any{"Eight", "Six", "Ten"}}}}}
-	if err := tools["pocket_gamebuilder_make_game"].resolved.Validate(ok); err != nil {
+	if err := tools["pocket_gamebuilder_make_game"].Resolved.Validate(ok); err != nil {
 		t.Fatalf("make_game refused: %v", err)
 	}
-	if tools["pocket_gamebuilder_make_game"].resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"template": "chess"}}) == nil {
+	if tools["pocket_gamebuilder_make_game"].Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"template": "chess"}}) == nil {
 		t.Fatal("make_game took a template that does not exist")
 	}
-	if tools["pocket_gamebuilder_make_game_from_idea"].resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "x"}}) == nil {
+	if tools["pocket_gamebuilder_make_game_from_idea"].Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "x"}}) == nil {
 		t.Fatal("make_game_from_idea took no idea")
 	}
 	for name, op := range tools {
@@ -1567,7 +1567,7 @@ func TestMCPBookingTools(t *testing.T) {
 	if tools["pocket_booking_slots"].Path != "/types/{id}/slots" || tools["pocket_booking_cancel"].Path != "/bookings/{id}/cancel" {
 		t.Fatal("booking routes moved")
 	}
-	book := tools["pocket_booking_book"].resolved
+	book := tools["pocket_booking_book"].Resolved
 	ok := map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"type_id": 3, "start": "2026-11-18T10:00:00+01:00", "minutes": 30, "name": "Ana Marić", "email": "ana@example.com", "tell_guest": true}}
 	if err := book.Validate(ok); err != nil {
 		t.Fatalf("book refused: %v", err)
@@ -1578,14 +1578,14 @@ func TestMCPBookingTools(t *testing.T) {
 	if book.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"type_id": 3, "start": "2026-11-18T10:00:00+01:00", "name": "Ana", "admin": true}}) == nil {
 		t.Fatal("book took an unknown field")
 	}
-	kind := tools["pocket_booking_create_type"].resolved
+	kind := tools["pocket_booking_create_type"].Resolved
 	if kind.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "Intro call", "minutes": 30, "location_kind": "video"}}) != nil {
 		t.Fatal("create_type refused a plain draft")
 	}
 	if kind.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"title": "Intro call", "location_kind": "zoom"}}) == nil {
 		t.Fatal("create_type took an unknown place")
 	}
-	if tools["pocket_booking_invite"].resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"name": "Ana", "email": "ana@example.com", "days": 14}}) != nil {
+	if tools["pocket_booking_invite"].Resolved.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"name": "Ana", "email": "ana@example.com", "days": 14}}) != nil {
 		t.Fatal("invite refused")
 	}
 	for name := range tools {
@@ -1618,7 +1618,7 @@ func TestMCPCamerasTools(t *testing.T) {
 	if tools["pocket_cameras_set_mode"].Method != "PUT" || tools["pocket_cameras_set_mode"].Path != "/mode" || tools["pocket_cameras_mark_event"].Path != "/events/{id}" {
 		t.Fatal("cameras routes moved")
 	}
-	mode := tools["pocket_cameras_set_mode"].resolved
+	mode := tools["pocket_cameras_set_mode"].Resolved
 	if err := mode.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"mode": "away", "reason": "weekend away"}}); err != nil {
 		t.Fatalf("set_mode refused: %v", err)
 	}
@@ -1628,7 +1628,7 @@ func TestMCPCamerasTools(t *testing.T) {
 	if mode.Validate(map[string]any{"request_id": "0123456789abcdef", "data": map[string]any{"reason": "x"}}) == nil {
 		t.Fatal("set_mode took no mode")
 	}
-	if tools["pocket_cameras_mark_event"].resolved.Validate(map[string]any{"id": 12, "request_id": "0123456789abcdef", "data": map[string]any{"starred": true, "note": "the gate"}}) != nil {
+	if tools["pocket_cameras_mark_event"].Resolved.Validate(map[string]any{"id": 12, "request_id": "0123456789abcdef", "data": map[string]any{"starred": true, "note": "the gate"}}) != nil {
 		t.Fatal("mark_event refused")
 	}
 	for name, op := range tools {

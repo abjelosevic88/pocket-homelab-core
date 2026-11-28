@@ -62,6 +62,7 @@ type Server struct {
 	installs    sync.Map           // job id → *installJob
 	bins        binaryCatalogCache // the catalog's self-updating apps (binary_updates.go)
 	removing    sync.Map           // slug → true: being removed, not health-checked
+	fleet       fleetState         // latest health checks + database wait, for the fleet view (fleet.go)
 	polling     sync.Map           // service id → struct{}: a poll is running
 	nextPoll    sync.Map           // service id → time.Time: when the scheduler polls next
 	provMu      sync.Mutex         // one provisioning at a time: no duplicate accounts from racing clicks
@@ -349,6 +350,7 @@ func (s *Server) Router() http.Handler {
 
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireAdmin)
+				r.Get("/fleet", s.handleFleet)
 				r.HandleFunc("/box/system/*", s.handleBoxSystem)
 				r.HandleFunc("/box/address", s.handleBoxAddress)
 				r.HandleFunc("/box/address/*", s.handleBoxAddress)
@@ -527,6 +529,9 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# TYPE pocket_core_http_errors_total counter\npocket_core_http_errors_total %d\n", s.errors.Load())
 	fmt.Fprintf(w, "# TYPE pocket_core_apps gauge\npocket_core_apps{state=\"registered\"} %d\npocket_core_apps{state=\"up\"} %d\n", len(apps), up)
 	fmt.Fprintf(w, "# TYPE pocket_core_event_listeners gauge\npocket_core_event_listeners %d\n", s.hub.Live())
+	db := s.store.DB.Stats()
+	fmt.Fprintf(w, "# HELP pocket_core_db_waits_total Times a request waited for Core's one database connection.\n# TYPE pocket_core_db_waits_total counter\npocket_core_db_waits_total %d\n", db.WaitCount)
+	fmt.Fprintf(w, "# TYPE pocket_core_db_wait_seconds_total counter\npocket_core_db_wait_seconds_total %.3f\n", db.WaitDuration.Seconds())
 	for st, n := range ds {
 		fmt.Fprintf(w, "pocket_core_webhook_deliveries{status=%q} %d\n", st, n)
 	}

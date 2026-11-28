@@ -1,13 +1,13 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, money: money, wallet, rentals, renewals, wealth, split, invoicing.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) moneyBills() {
+func (b *builder) moneyBills() {
 	b.read("money", "bills", "Get your subscriptions and recurring bills; due dates are estimates until confirmed by a transaction.", "/subscriptions", "")
 }
 
-func (b *mcpCatalogBuilder) wallet() {
+func (b *builder) wallet() {
 	// Pocket Wallet: loyalty, membership and gift cards, tickets and boarding passes, ID papers (ID card, passport, driving licence, insurance). Pass times are local where they happen; amounts are minor units.
 	b.read("wallet", "summary", "Get a short overview of the wallet: how many cards, passes and IDs, today's tickets and flights, the next pass, what runs out soon (IDs, memberships, gift cards, with days_left) and gift cards with money left.", "/summary", "")
 	b.read("wallet", "overview", "Get the wallet home page: cards in the person's order, ID papers, the next passes, what runs out in 60 days, counts.", "/overview", "")
@@ -18,7 +18,7 @@ func (b *mcpCatalogBuilder) wallet() {
 	b.read("wallet", "search", "Search the wallet by name, shop, number, holder, place or booking reference.", "/search", "q limit")
 	b.read("wallet", "day", "Read one day's tickets and flights.", "/day/{date}", "")
 	b.read("wallet", "balance", "Read a gift card's history: what was spent or added and what was left.", "/cards/{id}/balance", "")
-	cardFields := func() mcpFields {
+	cardFields := func() Fields {
 		f := textFields("name issuer number holder code_value color note tags valid_from expires_on starts_at ends_at venue destination seat gate ref currency source_ref").
 			integers("balance points trip_id").booleans("pinned archived").
 			enum("kind", "loyalty", "membership", "gift", "ticket", "boarding", "id", "passport", "licence", "insurance", "other").
@@ -35,18 +35,18 @@ func (b *mcpCatalogBuilder) wallet() {
 	b.write("wallet", "spend_gift_card", "Record spending from a gift card (delta negative, minor units: -1250 = 12.50 spent) or money added (positive).", "POST", "/cards/{id}/balance", textFields("note").integers("delta"), "delta")
 }
 
-func (b *mcpCatalogBuilder) rentals() {
+func (b *builder) rentals() {
 	// Pocket Rentals: the homes the person rents out (a private landlord). Places (a house, a block of flats) hold units; a lease lets a unit
 	// to tenants for a rent every period; the app makes each period's rent as a charge and payments pay the oldest charges first.
 	// Repairs (requests) and inspections belong to a place. Money: every amount is in CENTS of its currency (65000 = 650.00).
 	b.read("rentals", "summary", "Get the state of the person's rentals in one call: places, units, how many are let and empty, leases with rent late, rent due soon, leases ending soon, draft leases, open repairs and urgent ones, the monthly rent roll and what tenants owe now ({currency: cents}: 65000 is 650.00).", "/summary", "")
 	b.read("rentals", "today", "Read the Rentals Today page, what needs the landlord: rent late (late) and due in the next days (due), each with lease_id, lease, place, tenants, due_date, amount and paid in cents, state and days late; leases ending soon (ending, with days_left), open repairs (repairs, with priority low|normal|urgent and status), inspections planned in the next 30 days, empty units (vacant), draft leases, and this month's rent expected and received ({currency: cents}).", "/today", "")
 	rentalsRent := b.read("rentals", "rent", "Read one month of rent (month = YYYY-MM, this month when left out): every charge due in it (items: lease_id, lease, place, tenants, title, due_date, amount and paid in cents, currency, state paid|part|due|late|upcoming|waived, paid_on), plus expected, received and outstanding ({currency: cents}).", "/rent", "month")
-	rentalsRent.Schema["properties"].(mcpFields)["query"].(map[string]any)["properties"].(mcpFields)["month"] = map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}$`, "description": "The month, YYYY-MM; leave out for this month."}
-	compileMCPAppTool(rentalsRent)
+	rentalsRent.Schema["properties"].(Fields)["query"].(map[string]any)["properties"].(Fields)["month"] = map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}$`, "description": "The month, YYYY-MM; leave out for this month."}
+	Compile(rentalsRent)
 	rentalsLeases := b.read("rentals", "leases", "List the person's leases (status active|draft|ended; property = a place id from pocket_rentals_properties): id, title, the unit and place, tenants, start_date, end_date, rent in cents, currency, frequency, due_day, deposit and its state, balance (what is owed now, cents), overdue, next_due and days_left.", "/leases", "status property")
-	rentalsLeases.Schema["properties"].(mcpFields)["query"].(map[string]any)["properties"].(mcpFields)["status"] = map[string]any{"type": "string", "enum": []string{"active", "draft", "ended"}, "description": "Only leases in this state; leave out for all."}
-	compileMCPAppTool(rentalsLeases)
+	rentalsLeases.Schema["properties"].(Fields)["query"].(map[string]any)["properties"].(Fields)["status"] = map[string]any{"type": "string", "enum": []string{"active", "draft", "ended"}, "description": "Only leases in this state; leave out for all."}
+	Compile(rentalsLeases)
 	b.read("rentals", "get_lease", "Read one lease in full (id = the lease): the lease with its tenants, rent, deposit and balance, every charge (amount and paid in cents, state), the payments, its timeline (notes, calls, emails, visits, what happened), its repairs and inspections, and what it has in other apps (made).", "/leases/{id}", "")
 	b.read("rentals", "properties", "List the person's places (archived=1 to include archived ones): id, name, kind, address, city, currency, each unit with its rent (cents) and current lease, how many units are let, the monthly rent roll (cents) and rent late. Start here to find a place's or unit's id.", "/properties", "archived")
 	b.read("rentals", "get_property", "Read one place in full (id = the place): the place with its units, its leases, repairs, inspections and files, and this year's money in and out (income, expenses and net in cents).", "/properties/{id}", "")
@@ -73,12 +73,12 @@ func (b *mcpCatalogBuilder) rentals() {
 	rentalsLine["property_id"] = rentalsRef("The place it is about, when it is not about one lease.")
 	rentalsLine["request_id"] = rentalsRef("The repair it is about (pocket_rentals_repairs).")
 	rentalsNote := b.write("rentals", "add_note", "Write a line on a lease's, place's or repair's timeline (give exactly one of lease_id, property_id, request_id): a note, or a call, email or visit that happened (\"Called Ana about the rent\"), with a short title and what was said in body. It changes nothing else.", "POST", "/entries", rentalsLine, "")
-	rentalsNote.Schema["properties"].(mcpFields)["data"].(map[string]any)["anyOf"] = []any{
+	rentalsNote.Schema["properties"].(Fields)["data"].(map[string]any)["anyOf"] = []any{
 		map[string]any{"required": []string{"lease_id"}}, map[string]any{"required": []string{"property_id"}}, map[string]any{"required": []string{"request_id"}}}
-	compileMCPAppTool(rentalsNote)
+	Compile(rentalsNote)
 }
 
-func (b *mcpCatalogBuilder) renewals() {
+func (b *builder) renewals() {
 	// Pocket Renewals: what runs out (passports, insurance, warranties, domains, subscriptions) and when. Costs are minor units.
 	b.read("renewals", "summary", "Get the renewals overview in one call: counts (expired, coming up, found automatically and waiting for a check), what has expired, what is coming up, what was found in other apps, trips a passport does not cover, recent renewals and the yearly cost. Renewal costs can overlap Money: confirmed bookings carry money_tx_id in history; never add Renewals and Money totals without verifying it.", "/overview", "")
 	b.read("renewals", "due", "List what runs out within the next days (default 30) and what has already run out, soonest first, each with status and days_left.", "/due", "days")
@@ -87,7 +87,7 @@ func (b *mcpCatalogBuilder) renewals() {
 	b.read("renewals", "history", "Read renewals done, newest first, with the old and new date and what each cost (minor units).", "/history", "renewal_id limit")
 	b.read("renewals", "search", "Search renewals by name, whose, provider, number or notes.", "/search", "q")
 	b.read("renewals", "travel", "Check coming trips in Pocket Travel against passports, ID cards and visas: which run out before or soon after a trip.", "/travel", "")
-	renewal := func() mcpFields {
+	renewal := func() Fields {
 		f := textFields("title holder provider number issued_on expires_on remind_days currency renew_url notes").integers("renew_n lead_days cost").booleans("auto_renews").
 			enum("kind", "passport", "id_card", "driving_licence", "visa", "insurance", "vehicle", "warranty", "domain", "certificate", "subscription", "membership", "contract", "health", "licence", "other").
 			enum("renew_unit", "day", "week", "month", "year")
@@ -101,7 +101,7 @@ func (b *mcpCatalogBuilder) renewals() {
 	b.write("renewals", "renew", "Mark a renewal renewed: the new end date (default one usual term on), what it cost and a note. Optionally books the cost in Pocket Money.", "POST", "/renewals/{id}/renew", textFields("renewed_on expires_on note number issued_on").integers("cost").booleans("money"), "")
 }
 
-func (b *mcpCatalogBuilder) wealth() {
+func (b *builder) wealth() {
 	// Pocket Wealth: everything owned and owed, net worth over time, investments, debts, the plan. Money is in minor units of the currency it is in.
 	b.read("wealth", "summary", "Get net worth in one call: what you own and owe, cash at hand, the change this month and this year, the groups (cash, investments, pension, property, vehicles, valuables, debts) and what needs an update or matures soon, in the person's currency. Linked Pocket Money balances are included once: never add Wealth and Money totals together.", "/summary", "")
 	b.read("wealth", "history", "Get net worth at each month end (months back, default 24) with what was owned and owed.", "/history", "months")
@@ -122,7 +122,7 @@ func (b *mcpCatalogBuilder) wealth() {
 		textFields("date note currency").integers("asset_id position_id amount").numbers("units").enum("kind", "buy", "sell", "dividend", "interest", "deposit", "withdrawal", "fee"), "asset_id kind amount")
 }
 
-func (b *mcpCatalogBuilder) money() {
+func (b *builder) money() {
 	b.read("money", "accounts", "List financial accounts available to you.", "/accounts", "")
 	b.read("money", "categories", "List transaction categories.", "/categories", "")
 	b.read("money", "summary", "Get complete spending/income totals, category breakdowns, previous-period comparison and top expenses in ONE call. Prefer this for how much did I spend, monthly summaries and spending by category; do not fetch every transaction or query each category separately. All monetary values are integer minor units of the returned home currency (divide by 100 for EUR). With no dates, uses the current budget month; month=YYYY-MM follows the configured payday. Explicit from/to (inclusive YYYY-MM-DD) select calendar/custom ranges.", "/reports/overview", "from to month year account")
@@ -133,17 +133,17 @@ func (b *mcpCatalogBuilder) money() {
 	b.write("money", "update_transaction", "Update supplied transaction fields. Amount uses minor currency units.", "PUT", "/transactions/{id}", tx, "")
 }
 
-func (b *mcpCatalogBuilder) split() {
+func (b *builder) split() {
 	b.read("split", "groups", "List expense-sharing groups you belong to.", "/groups", "")
 	b.read("split", "get_group", "Read a group's members and details.", "/groups/{id}/", "")
 	b.read("split", "expenses", "Read expenses in a group.", "/groups/{group_id}/expenses", "q from to limit offset")
 	b.read("split", "balances", "Read a group's balances.", "/groups/{group_id}/balances", "")
 	b.write("split", "create_group", "Create an expense-sharing group; does not invite other users.", "POST", "/groups", textFields("name description currency"), "name currency")
-	share := objectSchema(mcpFields{}.integers("member_id share"), "member_id share")
+	share := objectSchema(Fields{}.integers("member_id share"), "member_id share")
 	b.write("split", "create_expense", "Record a shared expense. Amount and fixed shares use minor currency units; percentage shares total 10000; include every participant in shares (share=1 for even); paid_by is a group member ID. This does not move money.", "POST", "/groups/{group_id}/expenses", textFields("title date currency category notes").integers("amount paid_by").enum("split_mode", "even", "amount", "percent", "shares").field("shares", arraySchema(share)), "title amount paid_by date split_mode shares")
 }
 
-func (b *mcpCatalogBuilder) invoicing() {
+func (b *builder) invoicing() {
 	b.read("invoicing", "clients", "List your billing clients.", "/clients", "q archived")
 	b.read("invoicing", "invoices", "List your invoices.", "/invoices", "q status client_id from to limit offset")
 	b.read("invoicing", "get_invoice", "Read an invoice and line items.", "/invoices/{id}", "")

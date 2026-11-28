@@ -14,6 +14,7 @@ import Home from './pages/Home'
 import Apps from './pages/Apps'
 import Services from './pages/Services'
 import Events from './pages/Events'
+import Health from './pages/Health'
 import Devices from './pages/Devices'
 import Remote from './pages/Remote'
 import Users from './pages/Users'
@@ -57,6 +58,7 @@ function App() {
         <Route path="/apps/:slug" element={<Apps />} />
         <Route path="/services" element={<Services />} />
         <Route path="/events" element={<Events />} />
+        <Route path="/health" element={<Health />} />
         <Route path="/links" element={<Links />} />
         <Route path="/devices" element={<Devices />} />
         <Route path="/remote" element={<Remote />} />

@@ -1,14 +1,14 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, the box, the assistant and the web: errors, vault, hub, monitoring, backups, search, ai, cameras, analytics.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) errors() {
+func (b *builder) errors() {
 	// Pocket Errors: the errors of the person's apps and websites (Sentry SDKs, Pocket apps through Core, this box's
 	// container logs) grouped into issues: open, resolved (back when it happens again) or ignored. Times are UTC.
 	// Code around a stack line and the hourly bars never reach the assistant: Omit.
 	errStatus := map[string]any{"type": "string", "enum": []string{"open", "resolved", "ignored", "all"}, "description": "open (the default), resolved, ignored or all."}
-	errTools := []*mcpAppTool{
+	errTools := []*Tool{
 		b.read("errors", "summary", "Get what is broken right now: open issues, how many are new today (new), how many came back after being resolved (regressed), errors in the last 24 hours (events_24h, by level per hour in hours), the newest open issues (latest: id, title, culprit = where in the code, project_name, level, times, people, last_seen) and which of this box's containers are read for errors (watch).", "/summary", ""),
 		b.read("errors", "issues", "List issues (status = open, resolved, ignored or all; project = a project id from pocket_errors_projects; level = fatal, error or warning to get that level and worse; q = words in the title, place, project or note; since = a length like 24h or 7d for issues seen since then; sort = last, first, times or people): id, title (\"TypeError: x is undefined\"), type, culprit (the function/file or request it happened in), level, status, regressed (came back), times (ever), events_24h, people (how many of the app's users), first_seen, last_seen, first_release, last_release, environment, project_name, new (first seen in the last 24 hours), note. total is before the limit.", "/issues", "status project level q since sort limit offset"),
 		b.read("errors", "get_issue", "Read one issue (id): everything pocket_errors_issues gives, its project (name, platform, container), Pocket AI's explanation when one was asked for (ai_text), links to what it became in other apps (a Pocket Projects issue, a task) and tags with how their values spread over the kept events (release, browser, os, environment…).", "/issues/{id}", ""),
@@ -18,16 +18,16 @@ func (b *mcpCatalogBuilder) errors() {
 		b.read("errors", "search", "Search issues and projects by words (results: type issue|project, id, title, subtitle, url).", "/search", "q"),
 		b.read("errors", "day", "Read one day (date = YYYY-MM-DD, local): the issues first seen that day (new) and how many errors each project had (projects, events).", "/day/{date}", ""),
 	}
-	errQuery := func(op *mcpAppTool, name string, schema map[string]any) {
-		op.Schema["properties"].(mcpFields)["query"].(map[string]any)["properties"].(mcpFields)[name] = schema
+	errQuery := func(op *Tool, name string, schema map[string]any) {
+		op.Schema["properties"].(Fields)["query"].(map[string]any)["properties"].(Fields)[name] = schema
 	}
 	errQuery(errTools[1], "status", errStatus)
 	errQuery(errTools[1], "level", map[string]any{"type": "string", "enum": []string{"fatal", "error", "warning"}})
 	errQuery(errTools[1], "sort", map[string]any{"type": "string", "enum": []string{"last", "first", "times", "people"}})
 	errQuery(errTools[1], "since", map[string]any{"type": "string", "pattern": `^\d{1,4}(h|m)$|^\d{1,3}d$`, "description": "How far back: 30m, 24h, 7d."})
 	errQuery(errTools[1], "project", map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991)})
-	compileMCPAppTool(errTools[1])
-	errUpd := mcpFields{
+	Compile(errTools[1])
+	errUpd := Fields{
 		"status": map[string]any{"type": "string", "enum": []string{"resolved", "ignored", "open"}, "description": "resolved = fixed (it comes back as open if it happens again), ignored = no more alerts, open = open again."},
 		"for":    map[string]any{"type": "string", "enum": []string{"1h", "24h", "7d", "30d", ""}, "description": "Only with ignored: for how long; empty = for good."},
 	}
@@ -40,7 +40,7 @@ func (b *mcpCatalogBuilder) errors() {
 	// wrote, for an admin of Errors (others get 403). Times are unix milliseconds; level = that level and worse.
 	logSpan := map[string]any{"type": "string", "pattern": `^\d{1,4}(m|h|d)$`, "description": "How far back: 30m, 6h, 24h, 7d (default 24h)."}
 	logLevel := map[string]any{"type": "string", "enum": []string{"debug", "info", "warning", "error", "fatal"}, "description": "This level and worse."}
-	logTools := []*mcpAppTool{
+	logTools := []*Tool{
 		b.read("errors", "logs", "Search this box's log lines and those phones and devices send, newest first (an admin's): q = words that must all be in the line (\"a phrase\" in quotes, -word to leave out), source = a source id, container or unit name (pocket-notes, caddy, user:pocket-ai.service; comma separated), group = pocket|docker|system|user|kernel|device (phones and apps sending their own lines, e.g. source pocket-homelab-ios = the Pocket Homelab iPhone app), level = that level and worse, since = how far back (24h, 7d) or from/to (unix ms or RFC 3339), pattern = a pattern id from pocket_errors_log_patterns, before = a line id to page on, limit (max 1000). Lines: id, at (unix ms), source, source_label, group, level, msg, attrs (the fields it logged; Caddy requests have method, host, uri, status, ms). more = there are older ones.", "/logs", "q source group level since from to pattern before limit"),
 		b.read("errors", "log_overview", "Get how much this box logged in a span (range = 1h, 24h, 7d…): totals by level and the same span before (previous), bytes written, the sources with their lines, errors and warnings, busiest first. Use it for \"what is noisy\", \"what is failing\" or \"did something change\".", "/logs/overview", "range"),
 		b.read("errors", "log_patterns", "List the messages that repeat (values like numbers, ids and addresses taken out): sort = top (most lines), errors (warnings and worse) or new (first seen in the span: what changed); range, source, limit. Each: id (use as pattern in pocket_errors_logs), source_label, level, template, sample, n (in the span), share, first_at, last_at, new.", "/logs/patterns", "range sort source limit"),
@@ -60,7 +60,7 @@ func (b *mcpCatalogBuilder) errors() {
 	errQuery(logTools[3], "range", logSpan)
 	errQuery(logTools[4], "range", logSpan)
 	for _, op := range logTools {
-		compileMCPAppTool(op)
+		Compile(op)
 	}
 	// the bars behind the charts never reach the assistant
 	logTools[1].Omit = []string{"volume", "heat", "groups", "spark"}
@@ -69,34 +69,34 @@ func (b *mcpCatalogBuilder) errors() {
 	logTools[4].Omit = []string{"spark"}
 }
 
-func (b *mcpCatalogBuilder) vault() {
+func (b *builder) vault() {
 	b.read("vault", "overview", "Get the person's password vault at a glance: how many items of each kind, which apps are signed in and when they were last used, whether two-step login is on, recent sign-ins and wrong tries, and — only if the person shares them — the health numbers (weak, reused, old and leaked passwords, as counts, and a score). It never holds a name, a site, a username or a password; nothing can open the vault without the master password.", "/vault/overview", "")
 }
 
-func (b *mcpCatalogBuilder) hub() {
+func (b *builder) hub() {
 	b.read("hub", "preferences", "Read your personal Hub layout and preferences.", "/prefs", "")
 	space := objectSchema(textFields("id name color").strings("apps"), "id name apps")
-	b.write("hub", "update_preferences", "Create/update personal Hub spaces, favorites or appearance. Supplied arrays replace those arrays; other preferences are preserved. Does not change server configuration.", "PUT", "/prefs", mcpFields{}.enum("theme", "system", "light", "dark").enum("density", "cozy", "compact").strings("order dock hidden").field("spaces", arraySchema(space)), "").Merge = true
+	b.write("hub", "update_preferences", "Create/update personal Hub spaces, favorites or appearance. Supplied arrays replace those arrays; other preferences are preserved. Does not change server configuration.", "PUT", "/prefs", Fields{}.enum("theme", "system", "light", "dark").enum("density", "cozy", "compact").strings("order dock hidden").field("spaces", arraySchema(space)), "").Merge = true
 }
 
-func (b *mcpCatalogBuilder) monitoring() {
+func (b *builder) monitoring() {
 	b.read("monitoring", "servers", "List the servers you can monitor and their current summaries.", "/servers", "")
 	b.read("monitoring", "get_server", "Read one accessible server's status.", "/servers/{id}", "")
 	b.read("monitoring", "snapshot", "Read current metrics for an accessible server.", "/servers/{id}/snapshot", "")
 	b.read("monitoring", "alerts", "Read monitoring alerts visible to you.", "/alerts", "server_id status limit")
 }
 
-func (b *mcpCatalogBuilder) backups() {
+func (b *builder) backups() {
 	b.read("backups", "status", "Backup health of the box in one call: healthy or warning, when the last good backup finished, failing jobs, stored size, and (for admins) the attention list with each problem in words.", "/widget", "")
 	b.read("backups", "coverage", "Which apps (running Docker containers, grouped by compose project) are covered by a backup, skipped on purpose (with the reason) or not covered at all; status = uncovered, skipped or covered narrows the list. Admins only. Apps outside Docker are not checked.", "/coverage/summary", "status")
 }
 
-func (b *mcpCatalogBuilder) search() {
+func (b *builder) search() {
 	b.read("search", "web", "Search the web privately through Pocket Search (SearXNG on the person's own server; their engines and site rules apply, nothing is added to their search history). terms = the search; cat = general (default), news, images, videos, it, science; time = day, week, month or year; page = 1-20. Results carry url, title, content (snippet), domain and published date.", "/search", "terms cat time page lang")
 	b.read("search", "read_page", "Read a web page's article text through Pocket Search's reading view: fetched by the person's server, scripts, trackers and adverts removed. url = the page's http(s) address.", "/read", "url")
 }
 
-func (b *mcpCatalogBuilder) ai() {
+func (b *builder) ai() {
 	b.read("ai", "threads", "Find your Pocket AI conversations.", "/threads", "q limit")
 	b.read("ai", "conversation", "Read the recent messages in one of your Pocket AI conversations.", "/ask-context/{id}", "")
 	b.read("ai", "schedules", "List your Pocket AI scheduled runs: id, name, the full prompt, timing (spec), machine (host_id, 0 = the Pocket AI server), enabled, next and last run, last status and summary.", "/schedules", "")
@@ -118,7 +118,7 @@ func (b *mcpCatalogBuilder) ai() {
 	b.write("ai", "update_schedule", "Edit one of your Pocket AI scheduled runs (schedule = id from pocket_ai_schedules): name, prompt, timing, notify or enabled; omitted fields stay as they are. The agent, model, permission mode, machine and folder cannot be changed here.", "PUT", "/schedules/{schedule}", schedule, "")
 }
 
-func (b *mcpCatalogBuilder) cameras() {
+func (b *builder) cameras() {
 	// Pocket Cameras: the person's security cameras (their own and ones shared with them), what they saw (events: person,
 	// vehicle, animal, parcel, a doorbell ring — with the AI's sentence and a picture) and the house's mode (home, away,
 	// night, off), which decides which cameras alert. Times are UTC RFC 3339; days YYYY-MM-DD in the person's time zone.
@@ -135,7 +135,7 @@ func (b *mcpCatalogBuilder) cameras() {
 	b.read("cameras", "mode", "Read the house's mode (home, away, night, off), who or what set it and why, whether it switches by itself (auto_mode) and what it would be now, the night hours and the latest changes.", "/mode", "")
 }
 
-func (b *mcpCatalogBuilder) analytics() {
+func (b *builder) analytics() {
 	// Pocket Analytics: the person's websites and who visits them (no cookies; visitors are a daily hash, never a person).
 	// Ranges: range = today | yesterday | 7d | 30d (default) | month | lastmonth | 12mo | year | all | custom (from/to YYYY-MM-DD);
 	// a filter f = dim:value (country:BA, source:Google, page:/blog/*, device:Phone, goal:<id>). Visits one by one are not offered.
@@ -174,7 +174,7 @@ func (b *mcpCatalogBuilder) analytics() {
 		textFields("day text"), "day text")
 }
 
-func (b *mcpCatalogBuilder) camerasWrites() {
+func (b *builder) camerasWrites() {
 	modeIn := textFields("reason").enum("mode", "home", "away", "night", "off")
 	modeIn["mode"].(map[string]any)["description"] = "home = only cameras that alert at home do; away = the house is empty, most cameras alert; night = night watch; off = every alert paused except the doorbell (the cameras still record)."
 	modeIn["reason"].(map[string]any)["description"] = "A few words on why, shown in the mode's history (\"leaving for the weekend\")."

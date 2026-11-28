@@ -1,14 +1,14 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, everyday apps: tasks, notes, calendar, habits, day, clips, contacts, parcels.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) tasksSummary() {
+func (b *builder) tasksSummary() {
 	b.read("tasks", "activity", "Read recent task activity (newest first), including task IDs and created/updated events. Useful for detecting newly created tasks.", "/activity", "task_id limit")
 	b.read("tasks", "summary", "Get task counts, overdue/due work and next tasks in one call.", "/dashboard", "")
 }
 
-func (b *mcpCatalogBuilder) notes() {
+func (b *builder) notes() {
 	b.read("notes", "list", "List your notes.", "/notes", "category tag sort limit since")
 	b.read("notes", "search", "Search note titles and content.", "/search", "q limit")
 	b.read("notes", "get", "Read a note's content and current etag.", "/notes/{id}", "")
@@ -20,17 +20,17 @@ func (b *mcpCatalogBuilder) notes() {
 	b.write("notes", "append", "Append text to a note without replacing its existing content.", "POST", "/notes/{id}/append", textFields("text"), "text")
 }
 
-func (b *mcpCatalogBuilder) tasks() {
+func (b *builder) tasks() {
 	b.read("tasks", "lists", "List the task lists you can use.", "/lists", "")
 	b.read("tasks", "list", "Find tasks, including due dates and completion status.", "/tasks", "q list_id status due_from due_to start_from start_to tag view limit offset")
 	b.read("tasks", "get", "Read one task.", "/tasks/{id}", "")
 	task := textFields("title notes start due location").integers("list_id priority estimate_min").strings("tags").booleans("someday")
 	b.write("tasks", "create", "Create a task; dates use the application's local date/time format.", "POST", "/tasks", task, "title")
 	b.write("tasks", "update", "Update supplied task fields, preserving omitted fields.", "PUT", "/tasks/{id}", task, "")
-	b.write("tasks", "complete", "Mark a task done or reopen it. Completing a recurring task may create its next occurrence.", "POST", "/tasks/{id}/complete", mcpFields{}.booleans("done"), "done")
+	b.write("tasks", "complete", "Mark a task done or reopen it. Completing a recurring task may create its next occurrence.", "POST", "/tasks/{id}/complete", Fields{}.booleans("done"), "done")
 }
 
-func (b *mcpCatalogBuilder) calendar() {
+func (b *builder) calendar() {
 	b.read("calendar", "calendars", "List calendars and your access to them.", "/calendars", "")
 	b.read("calendar", "events", "List events in a date range.", "/events", "from to calendars tz")
 	b.read("calendar", "search", "Search calendar events by text.", "/search", "q tz")
@@ -40,16 +40,16 @@ func (b *mcpCatalogBuilder) calendar() {
 	b.write("calendar", "update_event", "Update the supplied event fields. For a recurring event this edits the series; occurrence-specific edits are not exposed.", "PUT", "/events/{id}", event, "")
 }
 
-func (b *mcpCatalogBuilder) habits() {
+func (b *builder) habits() {
 	b.read("habits", "list", "List your habits and their IDs.", "/habits", "")
 	b.read("habits", "today", "Read today's habits, trackers and journal.", "/today", "")
 	b.read("habits", "day", "Read a day's habit check-ins.", "/days/{date}", "")
-	b.write("habits", "mark", "Record a habit as done (1) or missed (-1) for a date.", "PUT", "/habits/{id}/entries/{date}", mcpFields{"status": map[string]any{"type": "integer", "enum": []int{1, -1}}}, "status")
+	b.write("habits", "mark", "Record a habit as done (1) or missed (-1) for a date.", "PUT", "/habits/{id}/entries/{date}", Fields{"status": map[string]any{"type": "integer", "enum": []int{1, -1}}}, "status")
 	// Check-in creates a journal entry or updates existing text; it does not clear check-ins.
 	b.write("habits", "journal", "Create or update journal text for a day.", "POST", "/checkin", textFields("date journal journal_bad important"), "date journal")
 }
 
-func (b *mcpCatalogBuilder) day() {
+func (b *builder) day() {
 	b.read("day", "entries", "Search your journal entries.", "/entries", "q from to tag limit offset")
 	b.read("day", "get", "Read a day and its journal.", "/days/{date}", "")
 	b.read("day", "moments", "List your journal moments.", "/moments", "from to limit")
@@ -57,7 +57,7 @@ func (b *mcpCatalogBuilder) day() {
 	b.write("day", "update", "Update supplied journal fields for a day.", "PUT", "/days/{date}", textFields("highlight text tags").integers("mood").booleans("pinned"), "")
 }
 
-func (b *mcpCatalogBuilder) clips() {
+func (b *builder) clips() {
 	b.read("clips", "list", "Search your clipboard history.", "/clips", "q kind limit offset")
 	b.read("clips", "get", "Read a saved clip.", "/clips/{id}", "")
 	b.read("clips", "snippets", "List your reusable snippets.", "/snippets", "q folder")
@@ -65,17 +65,17 @@ func (b *mcpCatalogBuilder) clips() {
 	b.write("clips", "update", "Rename or pin a clip.", "PUT", "/clips/{id}", textFields("title").booleans("pinned"), "")
 }
 
-func (b *mcpCatalogBuilder) contacts() {
+func (b *builder) contacts() {
 	b.read("contacts", "addressbooks", "List your address books.", "/addressbooks", "")
 	b.read("contacts", "list", "Search contacts you can read.", "/contacts", "q category limit offset")
 	b.read("contacts", "get", "Read a contact card.", "/contacts/{id}", "")
 	contactField := objectSchema(textFields("label value"), "value")
 	card := textFields("fn given family nickname org title birthday note").field("emails", arraySchema(contactField)).field("phones", arraySchema(contactField)).strings("categories")
-	b.write("contacts", "create", "Create a contact in an accessible address book.", "POST", "/contacts", mcpFields{}.integers("addressbook_id").field("card", objectSchema(card, "fn")).booleans("starred"), "addressbook_id card")
-	b.write("contacts", "label", "Star a contact or add categories without replacing its card.", "PATCH", "/contacts/{id}", mcpFields{}.booleans("starred").strings("add_categories"), "")
+	b.write("contacts", "create", "Create a contact in an accessible address book.", "POST", "/contacts", Fields{}.integers("addressbook_id").field("card", objectSchema(card, "fn")).booleans("starred"), "addressbook_id card")
+	b.write("contacts", "label", "Star a contact or add categories without replacing its card.", "PATCH", "/contacts/{id}", Fields{}.booleans("starred").strings("add_categories"), "")
 }
 
-func (b *mcpCatalogBuilder) parcels() {
+func (b *builder) parcels() {
 	// Pocket Parcels: deliveries on their way (in) and parcels sent (out), with each one's tracking timeline. Prices are minor units of currency.
 	b.read("parcels", "summary", "Get what needs attention about parcels in ONE call: what arrives today or is out for delivery, what waits at a pick-up point, problems (failed attempts, customs, no news for days), what is on the way, return deadlines in the next 7 days and what was delivered today, plus how many shipping emails wait to be added.", "/summary", "")
 	b.read("parcels", "overview", "Get the parcels home screen: needs_you (out for delivery, ready to pick up, expected today), on_the_way, problems, recent deliveries, returns and counts.", "/overview", "")
@@ -84,7 +84,7 @@ func (b *mcpCatalogBuilder) parcels() {
 	b.read("parcels", "search", "Search parcels by name, tracking number, shop, order number, recipient or latest step.", "/search", "q limit")
 	b.read("parcels", "day", "Read one day of parcels: delivered, sent, added, expected that day, and every tracking step of the day.", "/day/{date}", "")
 	b.read("parcels", "stats", "Get parcels per month, how many days deliveries took (overall, per shop and per carrier) and what orders and extra costs (customs, postage) came to per currency. Prices can overlap Pocket Money: a linked payment carries money_tx_id; never add Parcels and Money totals without verifying it.", "/stats", "months")
-	parcel := func() mcpFields {
+	parcel := func() Fields {
 		f := textFields("tracking_number carrier title shop order_number ordered_on currency expected_on expected_until return_by notes contact_name").
 			integers("price extra_cost").enum("direction", "in", "out")
 		f["tracking_number"].(map[string]any)["description"] = "As printed; spaces are fine. The carrier is recognised from it when it can be (China Post, UPS, DHL, Cainiao…)."

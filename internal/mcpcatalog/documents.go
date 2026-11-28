@@ -1,9 +1,9 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, documents and files: documents, files, office.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) documents() {
+func (b *builder) documents() {
 	b.read("documents", "list", "Search document metadata and OCR matches.", "/documents", "q created_from created_to correspondent document_type sort limit offset")
 	b.read("documents", "get", "Read document metadata.", "/documents/{id}", "")
 	b.read("documents", "text", "Read extracted document text; large documents may exceed the response limit.", "/documents/{id}/text", "").TextResponse = true
@@ -12,7 +12,7 @@ func (b *mcpCatalogBuilder) documents() {
 	b.write("documents", "update", "Update the document title or creation date, preserving other fields.", "PATCH", "/documents/{id}", textFields("title created"), "")
 }
 
-func (b *mcpCatalogBuilder) files() {
+func (b *builder) files() {
 	b.read("files", "spaces", "List file spaces available to you.", "/spaces", "")
 	b.read("files", "list", "List files in an accessible space and relative path.", "/fs/list", "space path")
 	b.read("files", "stat", "Read file metadata.", "/fs/stat", "space path")
@@ -26,7 +26,7 @@ func (b *mcpCatalogBuilder) files() {
 	b.write("files", "upload_link", "Get a one-time link to upload one file of any type or size (an app build, a photo, a PDF, a video) to path in an accessible space, then send the file's bytes to the returned url with a PUT, e.g. curl -T <file> '<url>'. The link writes only that path, works once and expires after an hour. overwrite = true replaces a file already there; otherwise the new file is kept beside it under a new name. Create the folder first with pocket_files_mkdir.", "POST", "/fs/upload-link", textFields("space path").booleans("overwrite"), "space path")
 }
 
-func (b *mcpCatalogBuilder) office() {
+func (b *builder) office() {
 	b.read("office", "sources", "List document sources available to you; credentials are omitted.", "/sources", "")
 	b.read("office", "list", "List documents in an accessible source folder.", "/sources/{source_id}/ls", "path")
 	b.read("office", "read_text", "Read bounded text from DOCX, XLSX, PPTX, OpenDocument or UTF-8 files. Images, formatting and live formulas are not interpreted.", "/sources/{source_id}/text", "path")

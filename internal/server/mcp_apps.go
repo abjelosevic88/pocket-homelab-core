@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,35 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/abjelosevic88/pocket-homelab-core/internal/crypto"
-	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-type mcpAppTool struct {
-	App, Name, Description, Method, Path string
-	Kind                                 string // read, add or change (see mcpOpKind)
-	Schema                               map[string]any
-	resolved                             *jsonschema.Resolved
-	TextResponse                         bool
-	// FileResponse: the app answers with a file (Projects' attachments): pictures
-	// come back as images the assistant can look at, text as text (mcp_app_files.go).
-	FileResponse bool
-	// Merge is used only for an application endpoint whose API replaces the
-	// complete personal document (Hub preferences). Other updates are patches.
-	Merge bool
-	// Within is a narrower path the call takes when the input names its
-	// parameter (e.g. /groups/{group_id}/tournaments for a group_id); without
-	// it the call goes to Path.
-	Within string
-	// Query is query parameters every call sends (Tables' named=1: values as text by field name);
-	// Body is fields every write sends (Tables' typecast: true). Neither is the AI's to change.
-	Query map[string]string
-	Body  map[string]any
-	// Omit is keys dropped from the answer wherever they sit (Trails' tracks: thousands of map points
-	// the assistant cannot use). The app's answer may then be larger than the usual limit, up to
-	// mcpOmitReadLimit; what is left must still fit in it.
-	Omit []string
-}
 
 const mcpOmitReadLimit = 16 << 20
 
@@ -121,7 +93,7 @@ func (s *Server) callMCPApp(ctx context.Context, op *mcpAppTool, args json.RawMe
 	if json.Unmarshal(args, &input) != nil {
 		return mcpAppError("Arguments must be a JSON object.")
 	}
-	if err := op.resolved.Validate(input); err != nil {
+	if err := op.Resolved.Validate(input); err != nil {
 		return mcpAppError("Invalid arguments: " + err.Error())
 	}
 	app, err := s.store.GetAppBySlug(ctx, op.App)
@@ -406,20 +378,6 @@ func (s *Server) introspectMCPAppToken(w http.ResponseWriter, r *http.Request, c
 }
 
 // Catalog schema compilation is checked once, before any requests are accepted.
-func compileMCPAppTool(op *mcpAppTool) *mcpAppTool {
-	raw, _ := json.Marshal(op.Schema)
-	var schema jsonschema.Schema
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		panic(err)
-	}
-	resolved, err := schema.Resolve(nil)
-	if err != nil {
-		panic(errors.New("invalid MCP app tool schema: " + op.Name + ": " + err.Error()))
-	}
-	op.resolved = resolved
-	return op
-}
-
 func mcpScalar(v any) string {
 	if n, ok := v.(float64); ok {
 		return strconv.FormatFloat(n, 'f', -1, 64)

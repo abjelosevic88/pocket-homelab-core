@@ -1,9 +1,9 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, places and being out: places, weather, trails, map, travel, movement.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) places() {
+func (b *builder) places() {
 	// Pocket Places: restaurants, cafés, bars, sights, parks… you love or want to try, your visits with ratings and what they cost, plans, lists, and visits Movement/Money noticed. Costs are minor units.
 	b.read("places", "summary", "Get a short overview of your places: how many (want to try, been, favourites), how many visits wait for a rating, the next plans, visits and spending this month and the last visit.", "/summary", "")
 	b.read("places", "overview", "Get the places overview: visits to rate (noticed in Pocket Movement and Pocket Money) and plans whose day passed, coming plans, recent visits, favourites, places waiting to be tried, coming trips with your places at the destination, visits and spending this year, top towns and lists. Visit costs can overlap Money: linked payments carry money_tx_id; never add Places and Money totals without verifying it.", "/overview", "")
@@ -17,7 +17,7 @@ func (b *mcpCatalogBuilder) places() {
 	b.read("places", "day", "Read one day: visits, plans and places added that day.", "/day/{date}", "")
 	b.read("places", "spending", "Get what visits cost per currency and per month between two days. State the range and currency; avoid double counting linked Money payments.", "/spending", "from to")
 	b.read("places", "trips", "List Pocket Travel trips (coming, and with back=N days past ones) with how many of your places are at each destination (want and been) and the lists made for it.", "/trips", "days back")
-	placeFields := func() mcpFields {
+	placeFields := func() Fields {
 		f := textFields("name cuisine address city country phone website map_url hours tags notes recommended_by currency").numbers("rating lat lng").integers("price").
 			booleans("favourite closed").enum("status", "want", "been").
 			enum("kind", "restaurant", "cafe", "bar", "bakery", "street_food", "dessert", "market", "shop", "museum", "sight", "park", "viewpoint", "beach", "nature", "activity", "hotel", "other")
@@ -28,7 +28,7 @@ func (b *mcpCatalogBuilder) places() {
 	}
 	b.write("places", "add_place", "Save a place to your list (\"save Kibe Mahala, the restaurant with the view\"): want to go by default, or been with a rating.", "POST", "/places", placeFields().field("list_ids", arraySchema(map[string]any{"type": "integer"})), "name")
 	b.write("places", "update_place", "Update supplied place fields (favourite, closed for good, a new address, notes).", "PUT", "/places/{id}", placeFields(), "")
-	visitFields := func() mcpFields {
+	visitFields := func() Fields {
 		f := textFields("date time notes with_whom currency").integers("place_id minutes spent").numbers("rating").booleans("planned money calendar")
 		f["spent"].(map[string]any)["description"] = "What it cost, minor units (2400 = 24.00)."
 		f["planned"].(map[string]any)["description"] = "A plan rather than a visit (default: true for a day in the future)."
@@ -43,7 +43,7 @@ func (b *mcpCatalogBuilder) places() {
 	b.write("places", "add_to_list", "Put one of your places on one of your lists (id = the list).", "POST", "/lists/{id}/places", textFields("note").integers("place_id"), "place_id")
 }
 
-func (b *mcpCatalogBuilder) weather() {
+func (b *builder) weather() {
 	// Pocket Weather: the weather of the person's places and any spot (Open-Meteo): now, 48 hours, 10 days, air quality and pollen, warnings, and a diary of past days.
 	// Units are metric: °C, mm of rain, cm of snow, km/h of wind; convert when the person uses °F, inches or mph. Times are local to the place.
 	b.read("weather", "summary", "Get the weather at the person's home place: now (temp and feels in °C, humidity %, wind and gust km/h, uv, condition), today and tomorrow (t_min/t_max °C, precip mm, snow cm, precip_prob %, sunrise, sunset), active warnings, a one-line text (\"Cloudy, 3 °C to 9 °C; rain from 15:00.\") and air quality (aqi, band, pollen by day). place is null until the person adds one in Pocket Weather. location is a place id from pocket_weather_places for another place.", "/summary", "location")
@@ -57,21 +57,21 @@ func (b *mcpCatalogBuilder) weather() {
 	weatherPlace["lon"].(map[string]any)["description"] = "Longitude in degrees, -180 to 180."
 	weatherPlace["timezone"].(map[string]any)["description"] = "IANA timezone like Europe/Vienna; found from the spot when left out."
 	weatherPlace["source_ref"].(map[string]any)["description"] = "Optional: your own reference for this place; adding the same one again updates that place instead of adding another."
-	// a change, not an addition (mcpChangePosts): the same source_ref again updates the place it added
+	// a change, not an addition (ChangePosts): the same source_ref again updates the place it added
 	b.write("weather", "add_place", "Add a place whose weather the person follows (a trip's city, a parent's town). Give its name and coordinates; it then shows in Pocket Weather with its forecast and warnings.", "POST", "/locations", weatherPlace, "name lat lon")
 }
 
-func (b *mcpCatalogBuilder) trails() {
+func (b *builder) trails() {
 	// Pocket Trails: the person's hikes, walks, runs and bike rides. Routes (a GPX import or drawn on the map) carry their numbers and
 	// the spots along them; an outing is a route (or none) on a day with a start time, the weather, a back-by time, the people coming
 	// and a packing list from their gear. Distances and heights are in METRES, weights in grams, times in minutes. Map tracks
 	// (thousands of points) never reach the assistant: Omit drops them from every answer.
-	trailsQuery := func(op *mcpAppTool, name string, schema map[string]any) {
-		op.Schema["properties"].(mcpFields)["query"].(map[string]any)["properties"].(mcpFields)[name] = schema
+	trailsQuery := func(op *Tool, name string, schema map[string]any) {
+		op.Schema["properties"].(Fields)["query"].(map[string]any)["properties"].(Fields)[name] = schema
 	}
 	trailsDay := map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}-\d{2}$`}
 	trailsActivity := []string{"hike", "walk", "run", "bike", "gravel", "mtb", "ski", "other"}
-	trails := []*mcpAppTool{
+	trails := []*Tool{
 		b.read("trails", "summary", "Get the small picture of the person's hikes, walks, runs and rides: who is out right now (out: the outings going on, with back_by), how many outings are planned, the next one (next: title, date, start_time, activity, distance_m and gain_m in metres, minutes, days until it), how many finished outings of the last two weeks wait for a rating (to_rate), how many routes, and this year's totals (year: outings, distance_m, gain_m, minutes, by activity, by month, summits, the highest point in metres, the longest outing).", "/summary", ""),
 		b.read("trails", "today", "Read the Trails Today page. current is the outing going on now, or else the next one in the coming 14 days, in full: the outing (date, start_time, status planned|out, people, back_by, its packing list items with packed true or false, item_count and packed_count), its route's numbers and spots, the day's weather (condition, t_max and t_min in °C, precip_prob in %, wind and gust, sunrise, sunset, hours), advice (level info|caution|warning and a text: daylight, rain, storms, wind, heat), finish (when they would be done) and suggest_back_by. Then upcoming (more planned outings), recent (finished ones; rating 0 = not rated yet), unmarked (planned for a day that passed and never marked as done or called off), ideas (routes never done) and this year's totals. Distances and heights are in metres, times in minutes.", "/today", ""),
 		b.read("trails", "routes", "List the person's routes (activity = hike, walk, run, bike, gravel, mtb, ski or other; q = words in the name, region or description; archived = 1 to include archived ones): id, name, activity, region, distance_m, gain_m and loss_m in metres, the lowest and highest point (min_ele, max_ele, metres), minutes (how long it takes at the person's pace), level easy|moderate|hard|expert, loop, start_name, how often it was done (done, last_done) and the next planned date (next). Find a route's id here (by its name with q) to plan an outing on it.", "/routes", "activity q archived"),
@@ -91,11 +91,11 @@ func (b *mcpCatalogBuilder) trails() {
 	trailsQuery(trails[4], "route_id", map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991)})
 	trailsQuery(trails[4], "order", map[string]any{"type": "string", "enum": []string{"asc", "desc"}})
 	trailsQuery(trails[8], "year", map[string]any{"type": "string", "pattern": `^\d{4}$`, "description": "The year, YYYY; leave out for this year."})
-	for _, op := range []*mcpAppTool{trails[2], trails[4], trails[8]} {
-		compileMCPAppTool(op)
+	for _, op := range []*Tool{trails[2], trails[4], trails[8]} {
+		Compile(op)
 	}
 	trailsPerson := objectSchema(textFields("name email"), "name")
-	trailsPerson["properties"].(mcpFields)["name"].(map[string]any)["maxLength"] = 120
+	trailsPerson["properties"].(Fields)["name"].(map[string]any)["maxLength"] = 120
 	trailsOuting := textFields("title notes").enum("activity", trailsActivity...)
 	trailsOuting["title"].(map[string]any)["maxLength"] = 200
 	trailsOuting["title"].(map[string]any)["description"] = "What it is called (\"Trebević with Ana\"); left out, the route's name is used."
@@ -110,24 +110,24 @@ func (b *mcpCatalogBuilder) trails() {
 	trailsOuting["people"].(map[string]any)["description"] = "Who comes along: name, and email when known."
 	plan := b.write("trails", "plan_outing", "Plan an outing for the person: a route (route_id) or a title, the day, the start time, who comes, notes and when they mean to be back (back_by). Trails adds the day's forecast and advice, and puts it in Pocket Calendar when the person has that on. It never switches on telling someone when the person is not back; they do that in Trails. Returns the planned outing with its weather and advice (distances in metres).", "POST", "/outings", trailsOuting, "date")
 	plan.Body = map[string]any{"safety": false}
-	plan.Schema["properties"].(mcpFields)["data"].(map[string]any)["anyOf"] = []any{map[string]any{"required": []string{"route_id"}}, map[string]any{"required": []string{"title"}}}
-	compileMCPAppTool(plan)
+	plan.Schema["properties"].(Fields)["data"].(map[string]any)["anyOf"] = []any{map[string]any{"required": []string{"route_id"}}, map[string]any{"required": []string{"title"}}}
+	Compile(plan)
 	status := b.write("trails", "outing_status", "Mark where one of the person's outings stands (id = the outing): start = setting off now, back = \"I'm back\" (home safe: it ends the outing with the time back, so no one is warned; if someone was already told they were not back, Trails tells them all is well), done = it happened (no time back), cancel = called off. Returns the outing with a note of who was told.", "POST", "/outings/{id}/status/{action}", nil, "")
-	status.Schema["properties"].(mcpFields)["action"] = map[string]any{"type": "string", "enum": []string{"start", "back", "done", "cancel"}, "description": "start, back, done or cancel."}
-	compileMCPAppTool(status)
+	status.Schema["properties"].(Fields)["action"] = map[string]any{"type": "string", "enum": []string{"start", "back", "done", "cancel"}, "description": "start, back, done or cancel."}
+	Compile(status)
 	for _, op := range append(trails, plan, status) {
 		op.Omit = []string{"track", "actual_track", "controls", "preview"}
 	}
 }
 
-func (b *mcpCatalogBuilder) mapApp() {
+func (b *builder) mapApp() {
 	// Pocket Map: everything with a place on one map. Most of it is read live from the person's other apps as layers (journeys and
 	// stops from Pocket Movement, places, trail routes and outings, trips, Immich photos, payments, fuel stops, games, weather
 	// places); their own spots, lines and saved views live in Map. A feature: id "<layer>:<ref>", layer, kind point|line, title,
 	// sub, lat, lng, date, time, end, facts, url (opens it in its own app). Lines (many points) never reach the assistant: Omit.
 	mapPeriod := map[string]any{"type": "string", "enum": []string{"today", "7d", "30d", "90d", "year", "all"}, "description": "today, 7d, 30d, 90d, year or all; or give from and to instead."}
 	mapDay := map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}-\d{2}$`}
-	mapTools := []*mcpAppTool{
+	mapTools := []*Tool{
 		b.read("map", "summary", "Get how many spots and lines of their own the person has on Pocket Map, their lists (name, spots, lines) and saved views (name, layers, period).", "/summary", ""),
 		b.read("map", "layers", "List the map's layers: key (for layers in pocket_map_features), name, which app it comes from (group), dated (false = shown whatever the time), whether it is on for the person and whether its app works for them (works; app.state and app.fix say why not).", "/layers", ""),
 		b.read("map", "features", "Read what the map shows for a time: every layer that is on (or layers = keys joined by commas, from pocket_map_layers), for period (today, 7d, 30d, 90d, year, all) or from and to (YYYY-MM-DD). Answers features (newest first: id, layer, kind point|line, title, sub, lat, lng, date, time, end for things that last, facts like distances and amounts, url to open it in its own app) and per layer the count and any error. Use it for \"where was I in May?\", \"which places did I go to on my trip?\". Distances inside facts are as the apps wrote them.", "/features", "period from to layers"),
@@ -137,14 +137,14 @@ func (b *mcpCatalogBuilder) mapApp() {
 		b.read("map", "views", "List the person's saved map views: id, name, layers, period, date_from, date_to, and where the map looks (lat, lng, zoom; 0 = fits to what is shown).", "/views", ""),
 		b.read("map", "search", "Search the person's spots and lines, what the map showed lately, and places on OpenStreetMap (found: name, detail, lat, lng) when their online search is on.", "/search", "q"),
 	}
-	mapQuery := func(op *mcpAppTool, name string, schema map[string]any) {
-		op.Schema["properties"].(mcpFields)["query"].(map[string]any)["properties"].(mcpFields)[name] = schema
+	mapQuery := func(op *Tool, name string, schema map[string]any) {
+		op.Schema["properties"].(Fields)["query"].(map[string]any)["properties"].(Fields)[name] = schema
 	}
 	mapQuery(mapTools[2], "period", mapPeriod)
 	mapQuery(mapTools[2], "from", mapDay)
 	mapQuery(mapTools[2], "to", mapDay)
 	mapQuery(mapTools[2], "layers", map[string]any{"type": "string", "pattern": `^[a-z.]+(,[a-z.]+)*$`, "description": "Layer keys joined by commas; leave out for the layers that are on."})
-	compileMCPAppTool(mapTools[2])
+	Compile(mapTools[2])
 	mapSpot := textFields("name note list address date link_url source_ref").numbers("lat lng").enum("kind", "pin", "home", "work", "food", "coffee", "view", "nature", "camp", "parking", "shop", "culture", "sport", "star")
 	mapSpot["name"].(map[string]any)["maxLength"] = 200
 	mapSpot["lat"].(map[string]any)["description"] = "Latitude in degrees, -90 to 90."
@@ -158,7 +158,7 @@ func (b *mcpCatalogBuilder) mapApp() {
 	}
 }
 
-func (b *mcpCatalogBuilder) travel() {
+func (b *builder) travel() {
 	b.read("travel", "trips", "List trips you can access.", "/trips", "q archived")
 	b.read("travel", "get_trip", "Read a trip's details.", "/trips/{id}/", "")
 	b.read("travel", "journal", "Read a trip journal.", "/trips/{trip_id}/journal", "")
@@ -169,7 +169,7 @@ func (b *mcpCatalogBuilder) travel() {
 	b.write("travel", "add_journal", "Add a trip journal entry.", "POST", "/trips/{trip_id}/journal", textFields("date title body"), "body")
 }
 
-func (b *mcpCatalogBuilder) movement() {
+func (b *builder) movement() {
 	b.read("movement", "summary", "What a day or a range (at most 92 days) looked like: distance, journeys with transport modes, the places you stopped at in order, countries. date = YYYY-MM-DD, or from and to.", "/summary", "date from to")
 	b.read("movement", "where", "Where you were at a given time: the visit or journey then and the nearest recorded position. at = local time like 2026-10-20T14:30 (or ISO 8601).", "/where", "at")
 	b.read("movement", "now", "Your newest position: the place or journey it belongs to, each phone's last report and battery, and today so far.", "/now", "")

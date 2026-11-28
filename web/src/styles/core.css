@@ -575,3 +575,14 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow); te
 .address-choice.on .address-radio { border-color: var(--accent); }
 .address-choice.on .address-radio::after { transform: scale(1); }
 .address-cf { padding: 4px 2px 0; }
+
+/* App health (pages/Health.tsx) */
+div.kpi:hover { border-color: var(--border); transform: none; }
+.fleet-list { display: grid; }
+.fleet-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: inherit; border-top: 1px solid var(--border); min-width: 0; }
+.fleet-row:first-child { border-top: 0; }
+.fleet-row:hover { background: var(--surface-2); text-decoration: none; }
+.fleet-row .name { display: block; font-weight: 600; font-size: 13.5px; }
+.fleet-row .meta { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-issues { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.fleet-issues .chip { cursor: default; color: var(--red); border-color: var(--danger-soft); }

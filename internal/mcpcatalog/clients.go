@@ -1,9 +1,9 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, work with clients and the public: forms, crm, booking.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) forms() {
+func (b *builder) forms() {
 	// Pocket Forms: the person's forms (public pages anyone can answer without an account) and the answers people sent; answers go on to Contacts, Projects, Tasks, Calendar, Notes, Mail and Sign from inside Pocket Forms.
 	b.read("forms", "summary", "Get the state of your forms: how many answers wait (new), this week, forms taking answers and drafts, the latest answers (who, which form, a one-line preview) and each form with its answers, new answers and how many opened it.", "/summary", "")
 	b.read("forms", "forms", "List your forms: title, status draft|open|closed, taking (takes answers now) and why not (draft, closed, date = its last day passed, full = its answer limit reached), responses, new, views, close_at, max_answers, the public url people answer at.", "/forms", "status")
@@ -34,7 +34,7 @@ func (b *mcpCatalogBuilder) forms() {
 	b.write("forms", "close_form", "Close one of the person's forms: its page says it takes no more answers. Always ask first, naming the form.", "POST", "/forms/{id}/close", nil, "")
 }
 
-func (b *mcpCatalogBuilder) crm() {
+func (b *builder) crm() {
 	// Pocket CRM: the person's deals (possible work for clients) on a pipeline by stage, each with its next step, due day and timeline.
 	// Money: every deal has value in CENTS (450000 = 4,500.00) and the same as amount in currency units (4500), with its currency.
 	b.read("crm", "summary", "Get the state of your sales: open deals and their value, the weighted value (value × chance), steps due today and overdue, deals with no next step and gone quiet, won this month and this year with their value, lost this year, win rate, closing soon. Every *_value is {currency: cents}: 450000 is 4,500.00.", "/summary", "")
@@ -66,7 +66,7 @@ func (b *mcpCatalogBuilder) crm() {
 	b.write("crm", "add_note", "Write a line on one deal's timeline (id = the deal): a note, or a call, meeting or email that happened, or a step done, with a short title and what was said in body. It does not move the deal or change its next step.", "POST", "/deals/{id}/activities", activity, "")
 }
 
-func (b *mcpCatalogBuilder) booking() {
+func (b *builder) booking() {
 	// Pocket Booking: the person's booking pages (Calendly-style: people pick a free time and answer a few questions) and the
 	// bookings made on them. Times are RFC 3339 with an offset; date/time/end_time are in the person's own time zone. Money is in cents.
 	// book, cancel and move may email the guest (tell_guest), confirm emails them and an invite is a link for one named person: always ask.

@@ -1,15 +1,15 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, the home and what is in it: garage, inventory, kitchen, home, pets, wardrobe, rooms.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) garageSummary() {
+func (b *builder) garageSummary() {
 	b.read("garage", "summary", "Get a vehicle overview, recorded costs, fuel and active maintenance reminders in one call. Costs can overlap Money: never add app totals without verifying shared transaction IDs. Similar dates/amounts are only possible duplicates.", "/vehicles/{id}/overview", "")
 	b.read("garage", "reports", "Get a vehicle's cost totals by year, month and category. State the range and currency, and separate maintenance costs from fuel. Avoid double counting linked Money transactions.", "/vehicles/{id}/reports", "months")
 	b.read("garage", "reminders", "Get maintenance reminders across accessible vehicles.", "/reminders", "")
 }
 
-func (b *mcpCatalogBuilder) inventory() {
+func (b *builder) inventory() {
 	b.read("inventory", "list", "Search inventory items, quantities and locations.", "/items", "q location category tag limit")
 	b.read("inventory", "get", "Read an inventory item.", "/items/{id}", "")
 	b.read("inventory", "locations", "List inventory locations.", "/locations", "")
@@ -19,7 +19,7 @@ func (b *mcpCatalogBuilder) inventory() {
 	b.write("inventory", "adjust", "Adjust quantity by delta; negative delta records consumption.", "POST", "/items/{id}/adjust", textFields("note").numbers("delta"), "delta")
 }
 
-func (b *mcpCatalogBuilder) garage() {
+func (b *builder) garage() {
 	b.read("garage", "vehicles", "List your vehicles.", "/vehicles", "")
 	b.read("garage", "get_vehicle", "Read a vehicle's details.", "/vehicles/{id}/", "")
 	b.read("garage", "fuel", "Read fuel entries and their linked Money transaction IDs. Amounts are minor units; distinguish confirmed links from possible duplicate amounts.", "/vehicles/{vehicle_id}/fuel", "q")
@@ -31,7 +31,7 @@ func (b *mcpCatalogBuilder) garage() {
 	b.write("garage", "add_note", "Add a maintenance or ownership note to a vehicle.", "POST", "/vehicles/{vehicle_id}/notes", textFields("title body").booleans("pinned"), "body")
 }
 
-func (b *mcpCatalogBuilder) kitchen() {
+func (b *builder) kitchen() {
 	b.read("kitchen", "recipes", "Search your recipe collection.", "/recipes", "q course cuisine tag limit")
 	b.read("kitchen", "get_recipe", "Read a recipe and its ingredients.", "/recipes/{id}", "")
 	b.read("kitchen", "lists", "List shopping lists.", "/lists", "")
@@ -45,7 +45,7 @@ func (b *mcpCatalogBuilder) kitchen() {
 	b.write("kitchen", "update_shopping_item", "Update or check off a shopping item.", "PUT", "/lists/{list_id}/items/{id}", textFields("name unit note").numbers("qty").booleans("checked"), "")
 }
 
-func (b *mcpCatalogBuilder) home() {
+func (b *builder) home() {
 	// Pocket Home: homes, appliances, upkeep (jobs), the log (records), meters and pros. Costs are minor units of the home's currency.
 	b.read("home", "summary", "Get the home overview in one call: counts of overdue, due and soon upkeep, what needs doing, the next two months, recent log entries, warranties ending and meters needing a reading, and spending this year vs last year to date. Log costs can overlap Money: confirmed bookings carry money_tx_id; never add Home and Money totals without verifying it.", "/overview", "home_id")
 	b.read("home", "due", "Get upkeep that is overdue, due today, due soon and coming in the next days (default 30) across your homes, each with status and days_left.", "/due", "days home_id")
@@ -66,14 +66,14 @@ func (b *mcpCatalogBuilder) home() {
 	b.write("home", "log_work", "Add a log entry (a repair, service, improvement, check or purchase). Use thing_id for the appliance; the home follows from it.", "POST", "/records", homeRecord, "title")
 	b.write("home", "complete_job", "Mark upkeep done: writes a log entry (log: false to skip) and moves recurring upkeep to its next date, counted from date. Send at least the date (YYYY-MM-DD).", "POST", "/jobs/{id}/done", textFields("date notes").integers("cost pro_id").booleans("log money"), "")
 	b.write("home", "add_reading", "Add a meter reading. A value below the last reading needs reset (the meter was replaced).", "POST", "/meters/{id}/readings", textFields("read_on note").numbers("value").booleans("reset"), "value")
-	homeJob := func() mcpFields {
+	homeJob := func() Fields {
 		f := textFields("title notes due_on last_done").integers("home_id thing_id pro_id every_n soon_days est_cost").enum("every_unit", "day", "week", "month", "year")
 		f["every_n"].(map[string]any)["description"] = "Repeat every N units; 0 = once."
 		return f
 	}
 	b.write("home", "add_job", "Add upkeep: something to do every N days, weeks, months or years (or once, every_n 0), first due on due_on.", "POST", "/jobs", homeJob(), "title")
 	b.write("home", "update_job", "Update supplied upkeep fields, or pause it.", "PUT", "/jobs/{id}", homeJob().booleans("paused"), "")
-	homeThing := func() mcpFields {
+	homeThing := func() Fields {
 		return textFields("name room brand model serial installed_on purchased_on warranty_until vendor manual_url notes").integers("home_id price").
 			enum("category", "heating", "cooling", "water", "electrical", "appliance", "kitchen", "structure", "outdoor", "safety", "other")
 	}
@@ -81,7 +81,7 @@ func (b *mcpCatalogBuilder) home() {
 	b.write("home", "update_thing", "Update supplied appliance fields.", "PUT", "/things/{id}", homeThing().booleans("archived"), "")
 }
 
-func (b *mcpCatalogBuilder) homePlants() {
+func (b *builder) homePlants() {
 	// Pocket Home's house plants: a plant's care is upkeep (jobs with plant_id and care), done care is a log entry of kind plant.
 	b.read("home", "plants", "List house plants with their care (water, fertilise, mist, rotate, prune, pests, repot), what is due and when each was last watered. Gone plants only with archived=1.", "/plants", "home_id room q archived")
 	b.read("home", "get_plant", "Read one house plant: details, its care schedule and status, and its care log.", "/plants/{id}", "")
@@ -91,7 +91,7 @@ func (b *mcpCatalogBuilder) homePlants() {
 		textFields("date").integers("home_id").field("plant_ids", arraySchema(map[string]any{"type": "integer"})).enum("care", "water", "fertilise", "mist", "rotate", "prune", "pests", "repot"), "")
 }
 
-func (b *mcpCatalogBuilder) pets() {
+func (b *builder) pets() {
 	// Pocket Pets: pets, their care (vaccines, worming, flea and tick, nails, medicine), the health log, weights, vets and sitters. Costs are minor units of the pet's currency.
 	b.read("pets", "summary", "Get the pets overview in one call: counts of overdue, due and soon care, what needs doing, the next two months, recent log entries, vaccines and insurance that run out, birthdays, coming trips with the care due while away, and spending this year vs last year to date. Log costs can overlap Money: confirmed bookings carry money_tx_id; never add Pets and Money totals without verifying it.", "/overview", "pet_id")
 	b.read("pets", "due", "Get care that is overdue, due today, due soon and coming in the next days (default 30) across your pets, each with status and days_left.", "/due", "days pet_id")
@@ -112,7 +112,7 @@ func (b *mcpCatalogBuilder) pets() {
 	b.write("pets", "complete_care", "Mark care done (\"Luna got her rabies shot\"): writes a log entry (log: false to skip) and moves recurring care to its next date, counted from date. A vaccine holds until the next due date unless valid_until says otherwise.", "POST", "/care/{id}/done",
 		textFields("date notes valid_until").integers("cost pro_id").booleans("log money"), "")
 	b.write("pets", "add_weight", "Add a weighing for a pet, in kilograms.", "POST", "/pets/{id}/weights", textFields("weighed_on note").numbers("kg"), "kg")
-	petCare := func() mcpFields {
+	petCare := func() Fields {
 		f := textFields("title notes due_on last_done").integers("pet_id pro_id every_n soon_days est_cost").enum("every_unit", "day", "week", "month", "year").
 			enum("kind", "vaccine", "worming", "flea_tick", "checkup", "dental", "grooming", "nails", "medication", "other")
 		f["every_n"].(map[string]any)["description"] = "Repeat every N units; 0 = once."
@@ -120,7 +120,7 @@ func (b *mcpCatalogBuilder) pets() {
 	}
 	b.write("pets", "add_care", "Add care for a pet: something to do every N days, weeks, months or years (or once, every_n 0), first due on due_on.", "POST", "/care", petCare(), "title")
 	b.write("pets", "update_care", "Update supplied care fields, or pause it.", "PUT", "/care/{id}", petCare().booleans("paused"), "")
-	petFields := func() mcpFields {
+	petFields := func() Fields {
 		return textFields("name breed born_on color microchip passport_no food allergies conditions insurer policy_no insured_until notes passed_on").integers("vet_id").booleans("neutered").
 			enum("species", "dog", "cat", "rabbit", "rodent", "bird", "fish", "reptile", "horse", "other").enum("sex", "male", "female", "")
 	}
@@ -128,7 +128,7 @@ func (b *mcpCatalogBuilder) pets() {
 	b.write("pets", "update_pet", "Update supplied pet fields (passed_on stops its reminders).", "PUT", "/pets/{id}", petFields().booleans("archived"), "")
 }
 
-func (b *mcpCatalogBuilder) wardrobe() {
+func (b *builder) wardrobe() {
 	// Pocket Wardrobe: the person's clothes (items: category top|knit|bottom|dress|outerwear|shoes|bag|accessory|active|other, kind such as
 	// shirt, jeans, sneakers, coat; colours with a family name; warmth 0-5, formality 1-5 = sporty…black tie; status ready|laundry|repair|lent|stored),
 	// saved outfits (item_ids), wears (what was worn on a day, or planned when planned=true), packing lists and ideas worth buying.
@@ -160,7 +160,7 @@ func (b *mcpCatalogBuilder) wardrobe() {
 	b.write("wardrobe", "log_outfit", "Log what the person wore on a day, or plan an outfit for a day ahead (planned=true). Worn tops go to the laundry when the person has that on. Returns the wear.", "POST", "/wears", wardrobeWear, "item_ids")
 }
 
-func (b *mcpCatalogBuilder) rooms() {
+func (b *builder) rooms() {
 	b.read("rooms", "summary", "Get Pocket Rooms at a glance: the person's floor plans with their area (inside), rooms, pieces of furniture, what is still to buy and open checklist items, the furniture they want to buy, and each plan's link.", "/summary", "")
 	b.read("rooms", "plans", "List the person's floor plans (flats, houses, offices): name, kind, status (living, moving, idea, done), area_cm2 (divide by 10000 for m²), rooms_n, items_n, budget (minor units still to buy), open_todos, the Pocket Home home it belongs to. archived=1 lists the archive.", "/plans", "archived")
 	b.read("rooms", "plan", "Read one plan: its floors (name, level, ceiling height in cm) with their layouts (\"As it is\" and other options; current = how it is now), and its ways in (the doors, hallways, corners, stairs and lift measured on the way into it).", "/plans/{id}", "")

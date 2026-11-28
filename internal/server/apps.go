@@ -47,6 +47,8 @@ type Manifest struct {
 	Portable json.RawMessage `json:"portable,omitempty"`
 	// Capabilities: search, day, widget, capture (docs/capabilities.md).
 	coreSDK.Capabilities
+	// SDK is the SDK copy the app was built with (sdk.SDKVersion); empty = older than 2026-11-28.
+	SDK string `json:"sdk,omitempty"`
 }
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
@@ -416,52 +418,6 @@ func (s *Server) handleCheckApp(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- health polling ----
-
-func (s *Server) checkAllApps(ctx context.Context) {
-	apps, err := s.store.ListApps(ctx)
-	if err != nil {
-		return
-	}
-	present := map[string]bool{}
-	for i := range apps {
-		present[apps[i].Slug] = true
-		if _, busy := s.removing.Load(apps[i].Slug); !busy {
-			s.checkApp(polled(ctx), &apps[i])
-		}
-	}
-	s.forgetApps(ctx, present)
-}
-
-func (s *Server) checkApp(ctx context.Context, a *store.App) {
-	status, version, msg := "ok", "", ""
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL+a.HealthPath, nil)
-	if err != nil {
-		status, msg = "down", err.Error()
-	} else {
-		res, err := s.http.Do(req)
-		if err != nil {
-			status, msg = "down", trimErr(err)
-		} else {
-			var body struct {
-				Status  string `json:"status"`
-				Version string `json:"version"`
-			}
-			_ = json.NewDecoder(res.Body).Decode(&body)
-			res.Body.Close()
-			if res.StatusCode >= 400 {
-				status, msg = "down", "HTTP "+res.Status
-			}
-			version = body.Version
-		}
-	}
-	if a.Status != status && a.Status != "unknown" {
-		_ = s.hub.Publish(context.WithoutCancel(ctx), &store.Event{Topic: "core.app." + status, Source: "core", Subject: "app:" + a.Slug, Payload: mustJSON(map[string]any{"slug": a.Slug, "name": a.Name, "error": msg})})
-	}
-	_ = s.store.SetAppHealth(context.WithoutCancel(ctx), a.ID, status, version, msg)
-	s.noteHealth(context.WithoutCancel(ctx), a, status, msg)
-}
 
 func trimErr(err error) string {
 	var ue *url.Error

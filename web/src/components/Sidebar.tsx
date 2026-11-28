@@ -33,6 +33,7 @@ export function Sidebar({ data, onPair, onNavigate }: { data: ShellData; onPair:
     { to: '/apps', label: 'Apps', icon: 'grid', badge: down ? <span className="badge danger" title={`${down} down`}>{down}</span> : apps.length ? <span className="sb-count">{apps.length}</span> : null },
     { to: '/services', label: 'Services', icon: 'server', badge: ov ? <span className="sb-count">{ov.services_enabled}</span> : null },
     { to: '/events', label: 'Events', icon: 'activity', badge: pending ? <span className="badge warn" title={`${pending} webhook deliveries pending`}>{pending}</span> : null },
+    { to: '/health', label: 'App health', icon: 'gauge' },
     { to: '/links', label: 'Links', icon: 'nodes' },
     { to: '/devices', label: 'Devices', icon: 'smartphone', badge: ov?.devices.length ? <span className="sb-count">{ov.devices.length}</span> : null },
     { to: '/remote', label: 'Remote access', icon: 'globe' },

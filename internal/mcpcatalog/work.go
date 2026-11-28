@@ -1,13 +1,13 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, work: review, tables, jobs, sign, projects, pr-review.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) reviewSummary() {
+func (b *builder) reviewSummary() {
 	b.read("review", "summary", "Get review dashboard counts and pending review work in one call.", "/dashboard", "")
 }
 
-func (b *mcpCatalogBuilder) tables() {
+func (b *builder) tables() {
 	// Pocket Tables: the person's own small databases, like Airtable. A base holds tables; a table has fields (columns, each with a type),
 	// views (saved filters and sorts: grid, board, calendar, gallery) and rows. Rows come with named = their values as text by field name.
 	b.read("tables", "summary", "Get the state of the person's tables: how many bases, tables and rows; the rows with a reminder date due today (due_today), in the next week (soon) and overdue (late), and the 10 rows changed last (recent). Each row: id, title, table_id, table, base, field and date (the date field and its day).", "/summary", "")
@@ -15,14 +15,14 @@ func (b *mcpCatalogBuilder) tables() {
 	b.read("tables", "list", "List the person's bases, each with its tables: base id, name, icon, description, and per table id, name, icon and records (how many rows). Start here to find a table's id.", "/bases", "")
 	b.read("tables", "table", "Read one table's layout (id = the table, from pocket_tables_list): the table, its base, fields (id, name, type text|longtext|number|currency|percent|rating|checkbox|date|select|multiselect|email|phone|url|link|attachment|pocket|lookup|rollup|formula|created|updated|autonumber, options such as select choices, primary = the row's title) and views (id, name, type, config with filters and sorts). Read it before adding a row, to know the field names and choices.", "/tables/{id}", "")
 	rows := b.read("tables", "rows", "List one table's rows (id = the table): view = a view id (pocket_tables_table) to get only its rows in its order, q = words to find in any field, limit and offset. Each row: id, number, title, named (its values as text by field name — use these), values (the same keyed by field id), comments (how many), created_at, updated_at; plus total.", "/tables/{id}/records", "view q limit offset")
-	rows.Schema["properties"].(mcpFields)["query"].(map[string]any)["properties"].(mcpFields)["view"] = map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991), "description": "A view id from pocket_tables_table; leave out for all rows."}
+	rows.Schema["properties"].(Fields)["query"].(map[string]any)["properties"].(Fields)["view"] = map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991), "description": "A view id from pocket_tables_table; leave out for all rows."}
 	rows.Query = map[string]string{"named": "1"}
-	compileMCPAppTool(rows)
+	Compile(rows)
 	b.read("tables", "get_row", "Read one row in full (id = the row): record (title, named = values as text by field name, values by field id), its table and fields, history (who changed what, comments) and made (tasks, notes, events made from it in other apps).", "/records/{id}", "")
 	b.read("tables", "search", "Search every table: rows with the words in any field (items: id, title, table_id, table, base, the field that matched and a snippet) and tables whose name matches (tables).", "/search", "q limit")
 	b.read("tables", "lookup", "Find the rows about one person: email = a row with that address in an email field; name = a row whose text field is exactly that name or that links that contact. For a contact from another app.", "/lookup", "email name")
 	b.read("tables", "day", "Read one day in the person's tables: the rows with a date on that day (any date field), each with title, table, base, field and date.", "/day/{date}", "")
-	row := mcpFields{"values": map[string]any{"type": "object", "minProperties": 1, "maxProperties": 200,
+	row := Fields{"values": map[string]any{"type": "object", "minProperties": 1, "maxProperties": 200,
 		"additionalProperties": map[string]any{"anyOf": []any{map[string]any{"type": "string", "maxLength": 30000}, map[string]any{"type": "number"}, map[string]any{"type": "boolean"},
 			arraySchema(map[string]any{"anyOf": []any{map[string]any{"type": "string", "maxLength": 1000}, map[string]any{"type": "integer"}}})}},
 		"description": "The row's values by field name (as pocket_tables_table lists them) or field id: text as text, numbers as numbers (\"12,50\" is read too), checkbox true/false, a date as YYYY-MM-DD (or YYYY-MM-DDTHH:MM), a select by its choice name (a new name becomes a new choice), a multiselect as a list of names, a link as a list of row ids in the other table. Worked-out fields (formula, lookup, rollup, created, autonumber) cannot be set."}}
@@ -30,7 +30,7 @@ func (b *mcpCatalogBuilder) tables() {
 	addRow.Body = map[string]any{"typecast": true}
 }
 
-func (b *mcpCatalogBuilder) jobs() {
+func (b *builder) jobs() {
 	// Pocket Jobs: the person's job search. Jobs sit in stages whose kind is saved (not applied yet), applied (waiting to hear),
 	// active (calls, interviews), offer, hired or closed; a job's status is open, hired or closed. Salaries: min_amount/max_amount
 	// are in the currency's units (55000 = 55,000.00) per salary_period year|month|hour; salary_min/salary_max are the same in CENTS.
@@ -48,7 +48,7 @@ func (b *mcpCatalogBuilder) jobs() {
 	b.read("jobs", "day", "Read one day of the job search: applications sent that day, interviews, the timeline lines written (notes, calls, emails, stage moves, offers, hired) with their job, and the next steps due that day.", "/day/{date}", "")
 }
 
-func (b *mcpCatalogBuilder) jobsLookupAndWrites() {
+func (b *builder) jobsLookupAndWrites() {
 	b.read("jobs", "lookup", "Find the jobs connected to one person (email, e.g. a recruiter) or one company: for a contact from another app. Give email, company or both.", "/lookup", "email company")
 	job := textFields("title company location url posting currency apply_by stage contact_name contact_email notes next_action next_due note").
 		numbers("min_amount max_amount").integers("excitement").
@@ -88,7 +88,7 @@ func (b *mcpCatalogBuilder) jobsLookupAndWrites() {
 	b.write("jobs", "add_interview", "Add an interview to one job (id = the job): its kind, day and time, length, place or call link and who it is with. A saved or applied job moves on to the first active stage, and when the person has it on the interview also goes to Pocket Calendar. Returns the interview.", "POST", "/jobs/{id}/interviews", interview, "date")
 }
 
-func (b *mcpCatalogBuilder) sign() {
+func (b *builder) sign() {
 	// Pocket Sign: PDFs sent to people to sign (contracts, quotes, consent forms) and what others sent the person to sign.
 	b.read("sign", "summary", "Get what needs attention about signing in ONE call: documents waiting for the person's own signature (to_sign, sent by someone on this box), documents waiting for others (waiting: who it waits for in next, progress done/total), drafts, recently completed and the latest activity, plus counts per status.", "/summary", "")
 	b.read("sign", "overview", "Get the Pocket Sign home screen: to_sign (waiting for the person), waiting (sent, waiting for others), drafts, recent (completed) and activity (the history across documents), with counts.", "/overview", "")
@@ -102,13 +102,13 @@ func (b *mcpCatalogBuilder) sign() {
 	b.read("sign", "stats", "Get documents sent, completed and declined per month, the completion rate and the average hours from sending to the last signature.", "/stats", "months")
 	// No tool sends a document out (that publishes it to other people, like /send and /share): use_template makes a draft the person sends in Pocket Sign.
 	b.write("sign", "remind", "Email one person a reminder to sign now (only someone whose turn it is: status sent or opened). recipient_id comes from pocket_sign_get. Pocket Sign also reminds by itself every few days when the document says so.", "POST", "/documents/{id}/remind",
-		mcpFields{}.integers("recipient_id"), "recipient_id")
+		Fields{}.integers("recipient_id"), "recipient_id")
 	b.write("sign", "void", "Cancel a document that is still waiting for signatures. The links stop working and the people who had one are told by email. reason: a short plain reason they will see.", "POST", "/documents/{id}/void", textFields("reason"), "reason")
 	b.write("sign", "use_template", "Make a DRAFT document from a template and fill in its people: people lists each role of the template (recipient_id from pocket_sign_templates roles) with the name and email of who takes it. Nothing is sent: give the person the draft's link (item_url) so they check it and press Send in Pocket Sign. title and message are optional (the template's own are used).", "POST", "/templates/{id}/use",
-		textFields("title message").field("people", arraySchema(objectSchema(mcpFields{}.integers("recipient_id").field("name", map[string]any{"type": "string", "maxLength": 200}).field("email", map[string]any{"type": "string", "maxLength": 320}), "recipient_id email"))), "people")
+		textFields("title message").field("people", arraySchema(objectSchema(Fields{}.integers("recipient_id").field("name", map[string]any{"type": "string", "maxLength": 200}).field("email", map[string]any{"type": "string", "maxLength": 320}), "recipient_id email"))), "people")
 }
 
-func (b *mcpCatalogBuilder) review() {
+func (b *builder) review() {
 	b.read("review", "list", "List reviews you participate in.", "/reviews", "q status role")
 	b.read("review", "get", "Read a review and your role.", "/reviews/{id}/", "")
 	b.read("review", "tasks", "Read tasks on a review.", "/reviews/{review_id}/tasks", "")
@@ -119,7 +119,7 @@ func (b *mcpCatalogBuilder) review() {
 	b.write("review", "update_task", "Update a review task or mark it done, preserving omitted fields.", "PUT", "/reviews/{review_id}/tasks/{task_id}", textFields("title notes due_date").enum("status", "open", "done"), "")
 }
 
-func (b *mcpCatalogBuilder) projects() {
+func (b *builder) projects() {
 	b.read("projects", "summary", "Get your open, overdue and due-soon issues, in-progress counts, current cycles and projects that need attention in one call.", "/dashboard", "")
 	b.read("projects", "teams", "List the teams you are on with their workflow states, labels and members (use their names/ids when creating or updating issues).", "/teams", "")
 	b.read("projects", "issues", "Find issues. team = team key (WEB); status = open, done, started, backlog or triage; assignee_id = me or a numeric id; cycle = current or next; due = overdue, today, week or none; q = words or an identifier like WEB-12.", "/issues", "team status assignee_id priority project_id cycle due label_id q sort limit offset")
@@ -170,7 +170,7 @@ func (b *mcpCatalogBuilder) projects() {
 	b.read("projects", "inbox", "Read your Pocket Projects inbox: assignments, mentions, comments, status changes and reminders.", "/notifications", "filter limit")
 }
 
-func (b *mcpCatalogBuilder) prReview() {
+func (b *builder) prReview() {
 	b.read("pr-review", "find", "Find pull requests in Pocket PR Review by number (4205 or #4205), owner/repo#12, a GitHub pull request address, or words of the title, repository, author or branch — open, closed and archived. Returns id for the other pocket_pr-review tools.", "/pulls/find", "q")
 	b.read("pr-review", "list", "List the pull requests in Pocket PR Review: waiting for your review, yours and others you added. state = open (default), closed, merged or all; reason = requested, mine or added; repo = owner/name.", "/pulls", "state reason repo limit")
 	b.read("pr-review", "brief", "Read one pull request (id from pocket_pr-review_find) in one call, without diffs: title, description, branches, size, the walkthrough (one-sentence summary, before and after, a diagram of how data moves, steps in reading order with their files, risks, questions for the author) and every changed file with one sentence about it. Start here for any question about a pull request.", "/pulls/{id}/brief", "")

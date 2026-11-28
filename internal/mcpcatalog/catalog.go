@@ -1,8 +1,12 @@
-package server
+package mcpcatalog
 
 import (
+	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 // This is a reviewed capability catalog, not an HTTP proxy or an automatic
@@ -14,47 +18,74 @@ import (
 // files a memo into the person's own Notes/Tasks/Calendar/Money, approved per call.
 // pocket_booking_invite makes a booking link for one named person (returned, not sent),
 // and pocket_booking_book/cancel/move/confirm may email that booking's guest: each approved per call.
-var mcpAppCatalog = buildMCPAppCatalog()
+var Catalog = Build()
 
-type mcpFields map[string]any
+// Tool is one reviewed MCP tool: which app, which route, the input schema.
+type Tool struct {
+	App, Name, Description, Method, Path string
+	Kind                                 string // read, add or change (see OpKind)
+	Schema                               map[string]any
+	Resolved                             *jsonschema.Resolved // compiled Schema, filled by Core on first use
+	TextResponse                         bool
+	// FileResponse: the app answers with a file (Projects' attachments): pictures
+	// come back as images the assistant can look at, text as text (mcp_app_files.go).
+	FileResponse bool
+	// Merge is used only for an application endpoint whose API replaces the
+	// complete personal document (Hub preferences). Other updates are patches.
+	Merge bool
+	// Within is a narrower path the call takes when the input names its
+	// parameter (e.g. /groups/{group_id}/tournaments for a group_id); without
+	// it the call goes to Path.
+	Within string
+	// Query is query parameters every call sends (Tables' named=1: values as text by field name);
+	// Body is fields every write sends (Tables' typecast: true). Neither is the AI's to change.
+	Query map[string]string
+	Body  map[string]any
+	// Omit is keys dropped from the answer wherever they sit (Trails' tracks: thousands of map points
+	// the assistant cannot use). The app's answer may then be larger than the usual limit, up to
+	// mcpOmitReadLimit; what is left must still fit in it.
+	Omit []string
+}
 
-func textFields(names string) mcpFields {
-	out := mcpFields{}
+type Fields map[string]any
+
+func textFields(names string) Fields {
+	out := Fields{}
 	for _, name := range strings.Fields(names) {
 		out[name] = map[string]any{"type": "string", "maxLength": 30000}
 	}
 	return out
 }
-func (f mcpFields) integers(names string) mcpFields {
+func (f Fields) integers(names string) Fields {
 	for _, name := range strings.Fields(names) {
 		f[name] = map[string]any{"type": "integer"}
 	}
 	return f
 }
-func (f mcpFields) numbers(names string) mcpFields {
+func (f Fields) numbers(names string) Fields {
 	for _, name := range strings.Fields(names) {
 		f[name] = map[string]any{"type": "number"}
 	}
 	return f
 }
-func (f mcpFields) booleans(names string) mcpFields {
+func (f Fields) booleans(names string) Fields {
 	for _, name := range strings.Fields(names) {
 		f[name] = map[string]any{"type": "boolean"}
 	}
 	return f
 }
-func (f mcpFields) strings(names string) mcpFields {
+func (f Fields) strings(names string) Fields {
 	for _, name := range strings.Fields(names) {
 		f[name] = arraySchema(map[string]any{"type": "string", "maxLength": 1000})
 	}
 	return f
 }
-func (f mcpFields) enum(name string, values ...string) mcpFields {
+func (f Fields) enum(name string, values ...string) Fields {
 	f[name] = map[string]any{"type": "string", "enum": values}
 	return f
 }
-func (f mcpFields) field(name string, schema any) mcpFields { f[name] = schema; return f }
-func objectSchema(fields mcpFields, required string) map[string]any {
+func (f Fields) field(name string, schema any) Fields { f[name] = schema; return f }
+func objectSchema(fields Fields, required string) map[string]any {
 	s := map[string]any{"type": "object", "properties": fields, "additionalProperties": false}
 	if required != "" {
 		s["required"] = strings.Fields(required)
@@ -67,7 +98,7 @@ func arraySchema(item any) map[string]any {
 
 // POSTs that act on or overwrite an existing item are changes, not additions;
 // clients may auto-approve additions per app, so this list errs toward "change".
-var mcpChangePosts = map[string]bool{"printfarm_weigh_spool": true, "tasks_complete": true, "photolab_apply": true, "family_take_run": true, "family_done_chore": true, "errors_update_issue": true, "inventory_adjust": true, "bookshelf_progress": true, "files_save_text": true, "files_upload_link": true,
+var ChangePosts = map[string]bool{"printfarm_weigh_spool": true, "tasks_complete": true, "photolab_apply": true, "family_take_run": true, "family_done_chore": true, "errors_update_issue": true, "inventory_adjust": true, "bookshelf_progress": true, "files_save_text": true, "files_upload_link": true,
 	"office_rename": true, "projects_share_note": true, "projects_relate": true, "podcasts_favorite": true, "subtitles_nudge": true, "subtitles_pin": true, "home_complete_job": true, "home_plant_done": true, "home_water_plants": true, "pets_complete_care": true, "places_rate_noticed": true, "renewals_renew": true, "wealth_update_value": true,
 	"parcels_add_step": true, "parcels_mark_delivered": true, "parcels_check": true, "wallet_spend_gift_card": true, "weather_add_place": true,
 	"fitness_log_workout": true, "nutrition_log_food": true, "nutrition_add_water": true, "voice_tidy_memo": true, "voice_send_memo": true, "blog_publish": true, "blog_unpublish": true, "blog_reply_comment": true, "forms_open_form": true, "forms_close_form": true, // log_workout also goes to Pocket Health and ticks a habit, log_food and add_water reach Pocket Health too; send_memo creates items in the person's other apps: always ask
@@ -77,28 +108,28 @@ var mcpChangePosts = map[string]bool{"printfarm_weigh_spool": true, "tasks_compl
 	"league_answer":        true, // the group sees it and may move someone off the waiting list: always ask
 	"ai_create_schedule":   true} // a new schedule runs an agent unattended: always ask, like a change
 
-// mcpOpKind is read, add (creates something new) or change (alters what exists).
-func mcpOpKind(name, method string) string {
+// OpKind is read, add (creates something new) or change (alters what exists).
+func OpKind(name, method string) string {
 	switch {
 	case method == "GET":
 		return "read"
-	case method == "POST" && !mcpChangePosts[name]:
+	case method == "POST" && !ChangePosts[name]:
 		return "add"
 	}
 	return "change"
 }
 
-var mcpPathParams = regexp.MustCompile(`\{([a-z_]+)\}`)
+var PathParams = regexp.MustCompile(`\{([a-z_]+)\}`)
 
-// mcpCatalogBuilder collects the tools as they are declared. Each app's tools
-// are declared by one of its methods in a mcp_catalog_<domain>.go file.
-type mcpCatalogBuilder struct{ out []*mcpAppTool }
+// builder collects the tools as they are declared. Each app's tools
+// are declared by one of its methods in a <domain>.go file.
+type builder struct{ out []*Tool }
 
-// buildMCPAppCatalog declares every tool. The order of the calls is the order
+// Build declares every tool. The order of the calls is the order
 // the tools are listed in to an assistant, so it stays as it is; that is why
 // some apps are declared in two parts.
-func buildMCPAppCatalog() []*mcpAppTool {
-	b := &mcpCatalogBuilder{out: []*mcpAppTool{}}
+func Build() []*Tool {
+	b := &builder{out: []*Tool{}}
 	b.tasksSummary()
 	b.reviewSummary()
 	b.garageSummary()
@@ -178,10 +209,10 @@ func buildMCPAppCatalog() []*mcpAppTool {
 	return b.out
 }
 
-func (b *mcpCatalogBuilder) add(app, name, description, method, path string, fields mcpFields, required, query string) *mcpAppTool {
-	root := mcpFields{}
+func (b *builder) add(app, name, description, method, path string, fields Fields, required, query string) *Tool {
+	root := Fields{}
 	req := []string{}
-	for _, p := range mcpPathParams.FindAllStringSubmatch(path, -1) {
+	for _, p := range PathParams.FindAllStringSubmatch(path, -1) {
 		root[p[1]] = map[string]any{"type": "integer", "minimum": 1, "maximum": int64(9007199254740991)}
 		if app == "photos" && p[1] == "id" {
 			root[p[1]] = map[string]any{"type": "string", "pattern": `^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`, "description": "The photo's asset id."}
@@ -226,7 +257,7 @@ func (b *mcpCatalogBuilder) add(app, name, description, method, path string, fie
 		root["request_id"] = map[string]any{"type": "string", "pattern": `^[A-Za-z0-9_-]{16,80}$`, "description": "A unique operation ID (for example a UUID). Reuse only for an identical retry."}
 		req = append(req, "request_id")
 		if fields == nil {
-			fields = mcpFields{}
+			fields = Fields{}
 		}
 		root["data"] = objectSchema(fields, required)
 		req = append(req, "data")
@@ -234,15 +265,30 @@ func (b *mcpCatalogBuilder) add(app, name, description, method, path string, fie
 			root["data"].(map[string]any)["minProperties"] = 1
 		}
 	}
-	op := &mcpAppTool{App: app, Name: "pocket_" + app + "_" + name, Description: description, Method: method, Path: path, Kind: mcpOpKind(app+"_"+name, method), Schema: objectSchema(root, strings.Join(req, " "))}
-	b.out = append(b.out, compileMCPAppTool(op))
+	op := &Tool{App: app, Name: "pocket_" + app + "_" + name, Description: description, Method: method, Path: path, Kind: OpKind(app+"_"+name, method), Schema: objectSchema(root, strings.Join(req, " "))}
+	b.out = append(b.out, Compile(op))
 	return op
 }
 
-func (b *mcpCatalogBuilder) read(app, name, description, path, query string) *mcpAppTool {
+func (b *builder) read(app, name, description, path, query string) *Tool {
 	return b.add(app, name, description, "GET", path, nil, "", query)
 }
 
-func (b *mcpCatalogBuilder) write(app, name, description, method, path string, fields mcpFields, required string) *mcpAppTool {
+func (b *builder) write(app, name, description, method, path string, fields Fields, required string) *Tool {
 	return b.add(app, name, description, method, path, fields, required, "")
+}
+
+// Compile resolves a tool's schema once; a bad schema is a programming error.
+func Compile(op *Tool) *Tool {
+	raw, _ := json.Marshal(op.Schema)
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		panic(err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		panic(errors.New("invalid MCP app tool schema: " + op.Name + ": " + err.Error()))
+	}
+	op.Resolved = resolved
+	return op
 }

@@ -105,6 +105,7 @@ export default function Layout() {
       { id: 'apps', label: 'Apps', icon: 'grid', hint: 'A', keywords: 'registry registered', run: () => navigate('/apps') },
       { id: 'services', label: 'Services', icon: 'server', hint: 'S', keywords: 'connectors credentials profile', run: () => navigate('/services') },
       { id: 'events', label: 'Events', icon: 'activity', hint: 'E', keywords: 'bus log live', run: () => navigate('/events') },
+      { id: 'health', label: 'App health', icon: 'gauge', keywords: 'fleet status down outbox sdk updates', run: () => navigate('/health') },
       { id: 'webhooks', label: 'Webhooks', icon: 'send', keywords: 'events deliveries', run: () => navigate('/events?tab=webhooks') },
       { id: 'links', label: 'Links', icon: 'nodes', hint: 'L', keywords: 'app links permissions diagram grid', run: () => navigate('/links') },
     ] : []),
@@ -137,7 +138,7 @@ export default function Layout() {
   )
 }
 
-const SECTION: Record<string, string> = { '': 'Overview', apps: 'Apps', services: 'Services', events: 'Events', links: 'Links', devices: 'Devices', users: 'People', 'ai-connections': 'AI connections' }
+const SECTION: Record<string, string> = { '': 'Overview', apps: 'Apps', services: 'Services', events: 'Events', health: 'App health', links: 'Links', devices: 'Devices', users: 'People', 'ai-connections': 'AI connections' }
 
 function TopBar({ onMenu, onPalette, mobile, compact, sidebarOpen, data }: { onMenu: () => void; onPalette: () => void; mobile: boolean; compact: boolean; sidebarOpen: boolean; data: ShellData }) {
   const { user, themeMode, setThemeMode, status, setUser } = useApp()

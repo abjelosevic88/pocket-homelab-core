@@ -1,9 +1,9 @@
-package server
+package mcpcatalog
 
 // MCP app catalog, making things: puzzlecraft, slides, math, printfarm, gamebuilder.
-// buildMCPAppCatalog (mcp_app_catalog.go) calls these in its own order, which is the order the tools are listed in.
+// Build (catalog.go) calls these in its own order, which is the order the tools are listed in.
 
-func (b *mcpCatalogBuilder) puzzlecraft() {
+func (b *builder) puzzlecraft() {
 	b.read("puzzlecraft", "summary", "Get Pocket Puzzlecraft at a glance: how many puzzles of each kind the person has, how many are shared, escape rooms and treasure hunts coming up (with what is still to set up), today's puzzles of the day and whether they are solved, and their run of days.", "/summary", "")
 	b.read("puzzlecraft", "today", "Read the person's Today page: the three puzzles of the day (kind, level, solved and the time), the run of days, puzzles they are in the middle of, escape rooms coming up and who solved their shared puzzles in the last week. date=YYYY-MM-DD reads an earlier day.", "/today", "date")
 	b.read("puzzlecraft", "puzzles", "List the person's puzzles (crossword, wordsearch, sudoku, nonogram = picture puzzle, cryptogram = secret code, scramble, quiz, maze, logic, ladder, jigsaw): title, kind, level, size, ready (fair, one answer), share_on, plays, solves, best_ms. kind, q, tag filter; shared=1 only shared ones; archived=1 the archive.", "/puzzles", "kind q tag shared archived limit")
@@ -33,7 +33,7 @@ func (b *mcpCatalogBuilder) puzzlecraft() {
 	b.write("puzzlecraft", "add_wordlist", "Add a word list to make puzzles from: name and text with one word per line, the clue after a dash.", "POST", "/wordlists", textFields("name text").enum("language", "en", "bcs", "other"), "name text")
 }
 
-func (b *mcpCatalogBuilder) slides() {
+func (b *builder) slides() {
 	b.read("slides", "summary", "Get Pocket Slides at a glance: how many decks, slides, talks given and rehearsals, and the next talk (when, where, how often it was rehearsed), with links.", "/summary", "")
 	b.read("slides", "decks", "List the person's presentation decks: title, number of slides, theme, the talk it is for (talk_at local YYYY-MM-DDTHH:MM, place), rehearsals and talks so far, whether it is shared or being presented now. archived = true for the archived ones.", "/decks", "archived")
 	b.read("slides", "deck", "Read one deck with every slide in order: layout, title, subtitle, body (short Markdown: - points), second column, data (chart numbers, table rows, poll answers), the speaker notes and whether it is skipped when presenting.", "/decks/{id}", "")
@@ -42,7 +42,7 @@ func (b *mcpCatalogBuilder) slides() {
 	b.read("slides", "search", "Search the person's decks by the words on their slides and in their speaker notes, with links to the slide.", "/search", "q limit")
 	b.read("slides", "day", "Read one day in Pocket Slides (talks given, rehearsals, a talk planned that day) — for the journal.", "/day/{date}", "")
 	b.read("slides", "layouts", "List the built-in slide layouts (and the fields each uses), themes and deck templates, to make slides that fit.", "/builtins", "")
-	slideData := mcpFields{}.booleans("build").integers("correct").strings("options").field("left", map[string]any{"type": "string", "maxLength": 80}).field("right", map[string]any{"type": "string", "maxLength": 80}).field("lang", map[string]any{"type": "string", "maxLength": 20})
+	slideData := Fields{}.booleans("build").integers("correct").strings("options").field("left", map[string]any{"type": "string", "maxLength": 80}).field("right", map[string]any{"type": "string", "maxLength": 80}).field("lang", map[string]any{"type": "string", "maxLength": 20})
 	slide := textFields("title subtitle body body2 notes").enum("layout", "title", "section", "bullets", "two", "image_right", "image_left", "image", "quote", "number", "chart", "table", "code", "poll", "agenda", "end", "blank").
 		booleans("hidden").integers("seconds").field("data", objectSchema(slideData, ""))
 	slide["body"].(map[string]any)["description"] = "Short Markdown: lines starting \"- \" are points (under 9 words each), \"1. \" numbered, two spaces in front for a point under a point; **bold**. For quote: the quote; for code: the code; for number: where the number comes from."
@@ -59,7 +59,7 @@ func (b *mcpCatalogBuilder) slides() {
 	deck["talk_at"].(map[string]any)["description"] = "When the talk is given: local YYYY-MM-DDTHH:MM (or YYYY-MM-DD)."
 	deck["slides"].(map[string]any)["description"] = "The slides, in order (start with a title slide, end with an end slide). Without slides the template's slides are made."
 	b.write("slides", "make_deck", "Make a presentation deck for the person, with the slides given (or from a template). They present, rehearse and share it themselves in Pocket Slides. Returns it with its link.", "POST", "/decks", deck, "title")
-	addSlide := mcpFields{}.integers("after")
+	addSlide := Fields{}.integers("after")
 	for k, v := range slide {
 		addSlide[k] = v
 	}
@@ -68,7 +68,7 @@ func (b *mcpCatalogBuilder) slides() {
 	b.write("slides", "update_slide", "Change the supplied fields of a slide this app made (slides the person made themselves are left alone).", "PUT", "/slides/{id}", slide, "")
 }
 
-func (b *mcpCatalogBuilder) math() {
+func (b *builder) math() {
 	b.read("math", "summary", "Get Pocket Math at a glance: notebooks, own calculations, kept answers and today's practice (each child and the person against the daily goal), with links.", "/summary", "")
 	b.read("math", "calculate", "Work out sums exactly with Pocket Math's calculator — use it instead of doing arithmetic yourself. Units (5 km + 300 m, 60 mph to km/h, 6.5 L/100km to mpg, 3 kW * 2 h * 0.19 BAM/kWh), money with the European Central Bank's rates (100 EUR in BAM, $20 + €15), percentages (20% of 80, 50 + 10%, 10% off 80), dates (2026-12-25 - today, today + 3 weeks), names on earlier lines (x = 4 then x^2 + 1, several lines separated by newlines), equations solved (2x + 3 = 11, solve(x^2 = 9)), statistics (mean(…), sd(…)), loans (pmt(4%/12, 240, 150000 EUR)), integral(x^2, x, 0, 3), and 'to fraction|hex|%'. result.text is the answer as the person reads it; result.number and result.unit the value. angle = deg (default) or rad for sin/cos/tan.", "/calculate", "q angle")
 	b.read("math", "convert", "Convert an amount between units or currencies (value, from, to), e.g. 5 km to mi, 180 °C to °F, 100 EUR to BAM.", "/convert", "value from to")
@@ -92,7 +92,7 @@ func (b *mcpCatalogBuilder) math() {
 	b.write("math", "keep_answer", "Work out a ready calculation (key or formula_id) and keep the answer in the person's kept answers.", "POST", "/runs", keep, "")
 }
 
-func (b *mcpCatalogBuilder) printfarm() {
+func (b *builder) printfarm() {
 	b.read("printfarm", "summary", "Get Pocket Print Farm at a glance: each 3D printer now (printing what, % done, time left, when it ends, the filament in it and how much is left), how many jobs wait, the week (done, failed, hours, grams) and filament running low, with links.", "/summary", "")
 	b.read("printfarm", "farm", "Every printer as it is right now: state (idle, printing, paused, done = waiting for the bed to be cleared, stopped, error, offline), the print on it with progress, time left and ends_at, temperatures, the loaded spool, and the next job it would take.", "/farm", "")
 	b.read("printfarm", "printers", "List the person's 3D printers (model, connection, bed size, materials, print hours, prints and failures).", "/printers", "archived")
@@ -120,10 +120,10 @@ func (b *mcpCatalogBuilder) printfarm() {
 	b.write("printfarm", "weigh_spool", "Set how much filament is left on a spool (id): its weight on a scale (gross_g), the grams left (left_g), or grams used by a print not seen (used_g).", "POST", "/spools/{id}/weigh", pweigh, "")
 }
 
-func (b *mcpCatalogBuilder) gamebuilder() {
+func (b *builder) gamebuilder() {
 	// Pocket Game Builder: the game itself (doc: levels, objects, rules) is large and of no use to the assistant, so it is
 	// left out of every answer; a write never shares a game.
-	gbOps := []*mcpAppTool{
+	gbOps := []*Tool{
 		b.read("gamebuilder", "summary", "Get Pocket Game Builder at a glance: how many games the person made, the latest ones (scenes, rules, shared or not, plays by others, plays this week, open to-dos, a play link when shared) and this week's plays, with links.", "/summary", ""),
 		b.read("gamebuilder", "games", "List the person's games, newest change first: title, template, shared (share_on, share_url), plays, best score, how many scenes, objects and rules, open to-dos, favourite. filter = shared | fav | archived; q searches titles and descriptions.", "/games", "filter q limit"),
 		b.read("gamebuilder", "game", "Read one game (id from games): title, description, template, whether it is shared and its play link, plays and best score, how many scenes, objects and rules. The game itself (levels, objects, rules) is left out.", "/games/{id}", ""),
@@ -134,7 +134,7 @@ func (b *mcpCatalogBuilder) gamebuilder() {
 		b.read("gamebuilder", "search", "Search the person's games (titles, descriptions and the words in them) and their library (pictures, sounds, music).", "/search", "q limit"),
 		b.read("gamebuilder", "day", "Read one day in Pocket Game Builder (games started, games worked on, the person's test plays, plays by others and which games they played) — for the journal.", "/day/{date}", ""),
 	}
-	gbQuestion := objectSchema(mcpFields{"q": map[string]any{"type": "string", "maxLength": 500},
+	gbQuestion := objectSchema(Fields{"q": map[string]any{"type": "string", "maxLength": 500},
 		"answers": map[string]any{"type": "array", "items": map[string]any{"type": "string", "maxLength": 200}, "minItems": 2, "maxItems": 6, "description": "The right answer first, then the wrong ones."}}, "q answers")
 	gbNew := textFields("title description").enum("template", "platformer", "maze", "shooter", "bricks", "catch", "quiz", "blank").enum("size", "wide", "tall", "square", "big").field("questions", arraySchema(gbQuestion))
 	gbNew["questions"].(map[string]any)["description"] = "For a quiz: the questions, each with the right answer first and then the wrong ones (the game mixes them)."
