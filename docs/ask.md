@@ -174,5 +174,19 @@ Without `handle`, a link from another app follows React Router's history (every 
 app's router) and the sidebar shortcut presses the `Hide the sidebar` / `Show the sidebar`
 button. `pocket-app-ready` is dispatched on `window` once `pocketApp` is there.
 
+The web Hub (hub.bjelke.org in a browser) shows apps in frames instead, so there the
+script talks to it with `postMessage` (Hub `docs/widgets.md`, "Live events"):
+
+```js
+// The badge on the app's icon and tab in the web Hub too: report({ count }) also posts
+// the number to the parent frame; the Hub accepts it only from that tab's frame.
+window.pocketApp?.report({ count: 3 })
+
+// One of this app's events happened for the person (the Hub sends no payload).
+// A cue to refresh from your own API, never data: any page that frames you could send it.
+const stop = window.pocketApp?.onEvent(ev => reload())   // ev = { id, topic, subject, created_at }
+stop?.()
+```
+
 `scripts/sync-sdk.py --app <name>` copies the SDK snapshot (this script included) into
 just those apps.
