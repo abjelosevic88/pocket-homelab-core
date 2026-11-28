@@ -47,6 +47,8 @@ type Manifest struct {
 	Portable json.RawMessage `json:"portable,omitempty"`
 	// Capabilities: search, day, widget, capture (docs/capabilities.md).
 	coreSDK.Capabilities
+	// Entities: the kinds of item the app holds and the path opening one (docs/refs.md).
+	Entities []coreSDK.Entity `json:"entities,omitempty"`
 	// SDK is the SDK copy the app was built with (sdk.SDKVersion); empty = older than 2026-11-28.
 	SDK string `json:"sdk,omitempty"`
 }

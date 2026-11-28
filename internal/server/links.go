@@ -310,6 +310,9 @@ func (s *Server) linkTarget(ctx context.Context, slug string) map[string]any {
 	if m.Capture != nil {
 		t["capture"] = m.Capture
 	}
+	if m.Attach != nil {
+		t["attach"] = m.Attach
+	}
 	return t
 }
 

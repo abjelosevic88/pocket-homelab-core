@@ -10,19 +10,21 @@ import { Icon } from '../components/icons'
 import { CredentialsModal, Tokens } from './Users'
 import { Select } from '../components/Select'
 import { MyLinks } from './Links'
+import { MySpaces } from './Spaces'
 import { SignInMethods } from './SignInMethods'
 import { AddressPanel } from '../components/BoxAddress'
 import { RemotePanel } from '../components/RemoteAccess'
 import { DownloadsPanel, useBoxDownloads } from '../components/BoxDownloads'
 import { BoxLoading, DiskPanel, NetworkPanel, PasswordPanel, TailscalePanel, TimezonePanel, UpdatesPanel, useBoxStatus } from '../components/BoxSystem'
 
-type TabId = 'box' | 'system' | 'sso' | 'profile' | 'links' | 'logins' | 'tokens' | 'about'
+type TabId = 'box' | 'system' | 'sso' | 'profile' | 'spaces' | 'links' | 'logins' | 'tokens' | 'about'
 
 const TABS: { id: TabId; label: string; icon: string; sub: string; admin?: boolean; member?: boolean; box?: boolean }[] = [
   { id: 'box', label: 'Box', icon: 'server', sub: 'The box’s name and title, and the key Pocket apps use to join it.', admin: true },
   { id: 'system', label: 'System', icon: 'settings', sub: 'The Pocket Box itself: its secure address, downloads, updates, time zone, network, remote access, the console password and the disk.', admin: true, box: true },
   { id: 'sso', label: 'Single sign-on', icon: 'shield', sub: 'How people sign in to Core (passwords, PocketID…), and the services that sign people in with their Core account.', admin: true },
   { id: 'profile', label: 'Profile', icon: 'user', sub: 'Your name, password and how Core looks for you.' },
+  { id: 'spaces', label: 'Spaces', icon: 'users', sub: 'The people you share things with, the same in every Pocket app.' },
   { id: 'links', label: 'Apps acting for me', icon: 'nodes', sub: 'Pocket apps that can do things in another app as you. Switching one off stops it at once, for you only.' },
   { id: 'logins', label: 'My logins', icon: 'key', sub: 'Your own login for each service. Pocket apps only ever use these — the household’s shared key stays in Core.' },
   { id: 'tokens', label: 'API tokens', icon: 'code', sub: 'Personal tokens for scripts, Raycast and Homepage widgets.' },
@@ -77,6 +79,7 @@ export default function Settings() {
             {tab === 'system' && (status?.box_system ? <BoxSystemSettings /> : <InstallSystemSettings />)}
             {tab === 'sso' && <OIDCClients />}
             {tab === 'profile' && <Profile />}
+            {tab === 'spaces' && <MySpaces />}
             {tab === 'links' && <MyLinks />}
             {tab === 'logins' && user && <MyCredentials />}
             {tab === 'tokens' && <Tokens />}

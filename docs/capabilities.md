@@ -10,6 +10,7 @@ A capability turns that around. The app says in its manifest what it can do, ans
 | Day | `day` | `GET /api/v1/pocket/day/{YYYY-MM-DD}[?tz=]` | `pocket:day` | Pocket Day |
 | Widget | `widget` | `GET /api/v1/pocket/widget` | `pocket:widget` | Pocket Hub |
 | Capture | `capture` | `POST /api/v1/pocket/capture` | `pocket:capture` | Pocket Hub |
+| Attach | `attach` | `GET /api/v1/pocket/attach` (+ `/{id}/thumb`) | `pocket:attach` | Core's "Attach from Pocket" picker ([attach.md](attach.md)) |
 
 Everything stays per person: the route runs as the person the caller acts for, and returns only what is theirs. Nothing here is a second API: each scope opens exactly its one route with its one method, and the three reading ones change nothing.
 

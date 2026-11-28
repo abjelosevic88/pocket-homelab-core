@@ -10,3 +10,9 @@ An app takes only the files it opted into: the ones already in its
 Files import only React and two app files with a fixed shape:
 `../components/icons` (`Icon`) and, for `PocketModelSelect.tsx`, `../lib/api`
 (`api`, `V1`).
+
+Phase 5 primitives (Core 0.52): `LinkedFrom.tsx` ("Linked from", needs
+`core.BacklinksHandler`), `ShareSelect.tsx` (`useShareChoices`, needs
+`core.SpacesHandler`) and `AttachFromPocket.tsx` (Core's picker through
+`pocketApp.pick`). They style themselves with inline styles and CSS variables
+with fallbacks, so both UI families can take them.

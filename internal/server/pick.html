@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Attach from Pocket</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#253b30;background:#fafbf8;color-scheme:light;--surface:#fff;--muted:#6d7a70;--line:#e0e7df;--accent:#245c43;--soft:#edf3eb}
+:root.dark{color:#dce7dd;background:#18221c;color-scheme:dark;--surface:#202d24;--muted:#9bb09f;--line:#35483b;--accent:#8bc4a3;--soft:#26372c}
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;font-size:14px}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:8px 12px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #61a783;outline-offset:2px}a{color:var(--accent)}
+header{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 18px}header h1{flex:1;font-size:17px;margin:0;letter-spacing:-.3px}
+.x{width:34px;height:34px;border-radius:50%;padding:0;display:grid;place-items:center;border:0;background:var(--soft)}
+#tabs{display:flex;gap:6px;padding:0 18px 10px;overflow-x:auto;flex-shrink:0}
+#tabs button{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:6px 11px;border-radius:20px}
+#tabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#fff}:root.dark #tabs button[aria-selected=true]{color:#132219}
+#tabs img{width:16px;height:16px;border-radius:4px}
+.search{padding:0 18px 10px}.search input{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+#list{flex:1;min-height:0;overflow:auto;padding:0 10px 10px}
+.item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:10px;background:none;padding:8px}
+.item:hover{background:var(--soft)}.item[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.thumb{width:44px;height:44px;border-radius:8px;flex-shrink:0;background:var(--soft);display:grid;place-items:center;overflow:hidden;font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.meta{flex:1;min-width:0}.title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.empty{color:var(--muted);padding:30px 18px;text-align:center;line-height:1.5}
+footer{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}:root.dark .primary{color:#132219}.primary:disabled{opacity:.45;cursor:default}
+#more{display:block;margin:6px auto}[hidden]{display:none!important}
+</style></head><body>
+<header><h1 id="heading">Attach from Pocket</h1><button class="x" id="close" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+<div id="tabs" role="tablist"></div>
+<div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></div>
+<div id="list" aria-live="polite"></div>
+<footer id="foot" hidden><button type="button" id="cancel">Cancel</button><button type="button" class="primary" id="attach" disabled>Attach</button></footer>
+<script>
+const $=id=>document.getElementById(id);
+let opts={};try{opts=JSON.parse(decodeURIComponent(location.hash.slice(1)))||{}}catch{}
+const origin=typeof opts.origin==='string'?opts.origin:'';
+const accept=Array.isArray(opts.accept)?opts.accept.filter(a=>typeof a==='string'&&a.includes('/')).slice(0,20):[];
+const multiple=opts.multiple===true;
+if(opts.dark)document.documentElement.classList.add('dark');
+if(typeof opts.title==='string'&&opts.title.trim())$('heading').textContent=opts.title.trim().slice(0,60);
+let allowed=false,sources=[],current=null,items=[],next='',picked=new Map(),timer,seq=0;
+const send=msg=>{if(allowed&&parent!==window)parent.postMessage(msg,origin)};
+const close=()=>send({type:'pocket-pick-close'});
+$('close').onclick=close;$('cancel').onclick=close;
+addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function size(n){if(!n)return'';const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return(i?n.toFixed(n<10?1:0):n)+' '+u[i]}
+function when(d){if(!d)return'';const t=new Date(d);return isNaN(t)?'':t.toLocaleDateString(undefined,{day:'numeric',month:'short',year:t.getFullYear()===new Date().getFullYear()?undefined:'numeric'})}
+function label(m){if(!m)return'FILE';const s=m.split('/')[1]||m;return(s.includes('pdf')?'PDF':s.includes('word')||s.includes('document')?'DOC':s.includes('sheet')||s.includes('excel')||s==='csv'?'XLS':m.startsWith('image/')?'IMG':m.startsWith('video/')?'VID':m.startsWith('audio/')?'AUD':m.startsWith('text/')?'TXT':'FILE')}
+function message(html){$('list').innerHTML='<div class="empty">'+html+'</div>'}
+async function get(path){const r=await fetch(path,{credentials:'same-origin',headers:{Accept:'application/json'}});if(r.status===401){const e=new Error('signin');e.signin=true;throw e}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong');return j}
+function signin(){message('Sign in to Pocket Core first.<br><br><a href="/" target="_blank" rel="noopener">Sign in</a> &nbsp;·&nbsp; <a href="#" id="retry">Try again</a>');$('retry').onclick=e=>{e.preventDefault();start()}}
+async function start(){
+ try{
+  const j=await get('/api/v1/pick/sources');
+  allowed=!!origin&&(j.origins||[]).includes(origin);
+  if(!allowed){message('This page can only be opened from a Pocket app.');return}
+  sources=j.sources||[];
+  if(!sources.length){message('None of your apps has files to pick from yet.');return}
+  $('tabs').innerHTML=sources.map((s,i)=>'<button type="button" role="tab" data-i="'+i+'" aria-selected="false">'+(s.icon?'<img alt="" src="'+esc(s.icon)+'">':'')+esc(s.name.replace(/^Pocket /,''))+'</button>').join('');
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>choose(+b.dataset.i));
+  $('tabs').hidden=sources.length<2;
+  $('foot').hidden=!multiple;
+  choose(0);$('q').focus();
+ }catch(e){if(e.signin)signin();else message(esc(e.message))}
+}
+function choose(i){current=sources[i];$('tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(+b.dataset.i===i)));load(false)}
+async function load(more){
+ const my=++seq;
+ if(!more){items=[];next='';message('Loading…')}
+ const p=new URLSearchParams({app:current.app});const q=$('q').value.trim();if(q)p.set('q',q);if(accept.length)p.set('accept',accept.join(','));if(more&&next)p.set('cursor',next);
+ try{
+  const j=await get('/api/v1/pick/items?'+p);
+  if(my!==seq)return;
+  items=more?items.concat(j.items||[]):(j.items||[]);next=j.next||'';render();
+ }catch(e){if(my!==seq)return;if(e.signin)signin();else message(esc(e.message))}
+}
+function render(){
+ if(!items.length){message($('q').value.trim()?'Nothing matches.':'Nothing here yet.');return}
+ $('list').innerHTML=items.map((it,i)=>{
+  const sub=[it.sub,size(it.size),when(it.date)].filter(Boolean).join(' · ');
+  return '<button type="button" class="item" data-i="'+i+'" aria-pressed="'+picked.has(it.uri)+'"><span class="thumb">'+(it.thumb_url?'<img alt="" loading="lazy" src="'+esc(it.thumb_url)+'">':label(it.mime))+'</span><span class="meta"><div class="title">'+esc(it.title)+'</div>'+(sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</span></button>'
+ }).join('')+(next?'<button type="button" id="more">Show more</button>':'');
+ $('list').querySelectorAll('.item').forEach(b=>b.onclick=()=>pick(items[+b.dataset.i],b));
+ if(next)$('more').onclick=()=>load(true);
+}
+const out=it=>({uri:it.uri,app:it.app,app_name:it.app_name,kind:it.kind,id:it.id,title:it.title,mime:it.mime||'',size:it.size||0,url:it.url});
+function pick(it,b){
+ if(!multiple){send({type:'pocket-pick',items:[out(it)]});return}
+ if(picked.has(it.uri))picked.delete(it.uri);else picked.set(it.uri,out(it));
+ b.setAttribute('aria-pressed',String(picked.has(it.uri)));
+ $('attach').disabled=!picked.size;$('attach').textContent=picked.size>1?'Attach '+picked.size:'Attach';
+}
+$('attach').onclick=()=>{if(picked.size)send({type:'pocket-pick',items:[...picked.values()]})};
+$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>current&&load(false),250)};
+start();
+</script></body></html>

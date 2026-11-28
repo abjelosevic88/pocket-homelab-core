@@ -569,6 +569,9 @@ func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(in.Token, "pcx_") {
+		if s.introspectPickToken(w, r, caller, in.Token) {
+			return
+		}
 		s.introspectLinkToken(w, r, caller, in.Token)
 		return
 	}

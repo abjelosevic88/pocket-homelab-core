@@ -85,6 +85,8 @@ type Server struct {
 
 	pushRelay *push.Relay  // Pocket Hub notifications through the Pocket Push relay (push.go)
 	alerts    *adminAlerts // the Pocket Core app's admin alerts (push_admin.go)
+
+	picks sync.Map // token hash → pickToken: Core's "Attach from Pocket" reading an app as the person (pick.go)
 }
 
 // New creates a server.
@@ -234,6 +236,8 @@ func (s *Server) Router() http.Handler {
 	s.mcpOAuthRoutes(r)
 	s.mcpPairingRoutes(r)
 	s.askRoutes(r)
+	s.pickRoutes(r)
+	r.Get("/go/{app}/{kind}/{id}", s.handleGo)
 
 	// OpenID Connect (browser + relying parties).
 	r.Get("/.well-known/openid-configuration", s.handleDiscovery)
@@ -291,6 +295,14 @@ func (s *Server) Router() http.Handler {
 			r.Post("/apps/self/update", s.handleSelfUpdateReport)
 			r.Get("/me/links", s.handleMyLinks)
 			r.Put("/me/links/{id}", s.handleUpdateMyLink)
+			s.refsRoutes(r) // apps: /refs (refs.go)
+			r.Get("/me/refs", s.handleMyRefs)
+			r.Get("/me/spaces", s.handleMySpaces)
+			r.Get("/me/people", s.handlePeople) // for picking who is in a space
+			r.Post("/me/spaces", s.handleCreateSpace)
+			r.Put("/me/spaces/{id}", s.handleUpdateSpace)
+			r.Delete("/me/spaces/{id}", s.handleDeleteSpace)
+			r.Post("/me/spaces/{id}/leave", s.handleLeaveSpace)
 
 			r.Get("/system", s.handleSystem)
 			r.Get("/overview", s.handleOverview)
@@ -319,6 +331,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/apps/{slug}", s.handleGetApp)
 				r.Get("/resolve", s.handleResolve)
 				r.Get("/people", s.handlePeople)
+				r.Get("/spaces", s.handleAppSpaces)
 				r.Post("/push/notify", s.handlePushNotify)
 
 				r.Get("/services", s.handleListServices)
