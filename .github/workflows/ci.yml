@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: App counts and tables in the docs are up to date
+        # Offline: reads docs/catalog-snapshot.json and internal/server/mcp_catalog_*.go.
+        run: python3 scripts/gen-docs.py --check
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - uses: actions/setup-go@v5

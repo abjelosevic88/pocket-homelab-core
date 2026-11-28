@@ -72,7 +72,7 @@ The quickest way, on any Linux machine (it offers to install Docker if it is mis
 curl -fsSL https://pockethomelab.com/install.sh | sh
 ```
 
-That starts Core and its app installer in `~/pocket` and prints the address to open. Create your account and a short setup follows, as on a Pocket Box: how phones reach Pocket with a padlock (**Pocket's free address** `<random>.box.pockethomelab.net`, **your own domain on Cloudflare**, or just this network's addresses), which apps to start with (Pocket Box's bundles, or app by app) and, if you like, **Tailscale** for away from home. For scripts the same choices are flags: `sh -s -- --address pocket --bundle essentials --admin-email you@example.com --tailscale-key tskey-auth-…`. Later, **Apps → Install app** lists every released Pocket app from the signed [app catalog](docs/installer.md#the-app-catalog): one click installs it, **Update** moves it to a new release. Until a name is chosen each app gets its own port on that machine; with a name every app is at `https://<app>.<name>` through a bundled Caddy (Settings → System changes it any time). A domain of your own that isn't on Cloudflare, with ports 80/443 open: `sh -s -- --domain example.com --email you@example.com`. On a VPS the plain command is enough: Pocket joins your tailnet as its own device (open the sign-in link it prints), gets `https://core.<name>` there, and nothing of it is reachable from the internet; it needs none of the machine's ports. Run the script again to update Core.
+That starts Core and its app installer in `~/pocket` and prints the address to open. Create your account and a short setup follows, as on a Pocket Box: how phones reach Pocket with a padlock (**Pocket's free address** `<random>.box.pockethomelab.net`, **your own domain on Cloudflare**, or just this network's addresses), which apps to start with (Pocket Box's bundles, or app by app) and, if you like, **Tailscale** for away from home. For scripts the same choices are flags: `sh -s -- --address pocket --bundle essentials --admin-email you@example.com --tailscale-key tskey-auth-…`. Later, **Apps → Install app** lists every released Pocket app from the signed [app catalog](docs/installer.md#the-app-catalog) (<!-- gen:catalog-count -->101<!-- /gen:catalog-count --> today, [all of them](docs/apps.md)): one click installs it, **Update** moves it to a new release. Until a name is chosen each app gets its own port on that machine; with a name every app is at `https://<app>.<name>` through a bundled Caddy (Settings → System changes it any time). A domain of your own that isn't on Cloudflare, with ports 80/443 open: `sh -s -- --domain example.com --email you@example.com`. On a VPS the plain command is enough: Pocket joins your tailnet as its own device (open the sign-in link it prints), gets `https://core.<name>` there, and nothing of it is reachable from the internet; it needs none of the machine's ports. Run the script again to update Core.
 
 By hand:
 
@@ -263,7 +263,8 @@ included. A single connection covers all of them without individual MCP servers.
 
 ### Application tools and examples
 
-The gateway includes curated tools for all 22 current Pocket applications. Your
+The gateway has <!-- gen:mcp-tool-count -->727<!-- /gen:mcp-tool-count --> curated tools for <!-- gen:mcp-app-count -->69<!-- /gen:mcp-app-count --> Pocket apps
+([the list](docs/mcp-apps.md#current-coverage)). Your
 assistant discovers only tools for apps shared with you and scopes you approved.
 Applications still enforce their own item, calendar, file-space and group permissions.
 
@@ -490,6 +491,7 @@ Report anything you find privately before opening an issue: see [SECURITY.md](SE
 
 | | |
 |---|---|
+| [docs/apps.md](docs/apps.md) | every Pocket app: what it does, its tier and bundles on Pocket Box, its AI tools (generated) |
 | [docs/getting-started.md](docs/getting-started.md) | first install step by step: address, admin, connecting apps, people, pairing; why sign-in fails |
 | [docs/configuration.md](docs/configuration.md) | every environment variable, auth modes, token prefixes, CLI, what to back up |
 | [docs/manifest.md](docs/manifest.md) | how an app registers; the Go SDK |

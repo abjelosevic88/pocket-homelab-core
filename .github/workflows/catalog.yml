@@ -50,3 +50,14 @@ jobs:
               --notes "The signed list of installable Pocket apps, rebuilt by the App catalog workflow. Not a Pocket Core release."
           fi
           gh release upload catalog apps.json --clobber
+      - name: Refresh the app tables in the docs
+        # docs/catalog-snapshot.json keeps names, one-line descriptions, categories and Pocket Box's
+        # tiers and bundles (no versions), so it only changes when an app is added or described anew.
+        run: |
+          python3 scripts/gen-docs.py --refresh $( [ -f apps.json ] && echo --catalog apps.json )
+          git add docs README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "The app tables in the docs follow the app catalog"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main

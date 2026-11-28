@@ -51,13 +51,14 @@ their owner's Today and On this server views.
 
 ## Application coverage
 
-Core's reviewed catalog covers Notes, Tasks, Calendar, Habits, Day, Inventory,
-Bookshelf, Clips, Contacts, Documents, Files, Garage, Kitchen, Money, Split,
-Invoicing, Review, Projects, Movement, Travel, Office, Podcasts, Subtitles and Hub. Monitoring
+Core's reviewed catalog has tools for <!-- gen:mcp-app-count -->69<!-- /gen:mcp-app-count --> apps:
+<!-- gen:mcp-app-list -->AI, Analytics, Backups, Blog, Booking, Bookshelf, Calendar, Cameras, Capsule, Chat, Clips, Contacts, CRM, Day, Documents, Errors, Family, Files, Fitness, Forms, Forum, Game Builder, Garage, Habits, Home, Hub, Inventory, Invoicing, Jobs, Karaoke, Kitchen, League, Map, Math, Money, Monitoring, Movement, Notes, Nutrition, Office, Parcels, Pets, Photo Lab, Photos, Places, Podcasts, PR Review, Print Farm, Projects, Puzzlecraft, Renewals, Rentals, Review, Rooms, Search, Sign, Slides, Split, Subtitles, Tables, Tasks, Trails, Travel, Vault, Voice, Wallet, Wardrobe, Wealth and Weather<!-- /gen:mcp-app-list -->.
+[docs/mcp-apps.md](mcp-apps.md#current-coverage) counts them per app. Monitoring
 adds accessible server summaries, snapshots and alerts. Backups adds the box's backup
 health and which apps no backup covers. Pocket AI adds a bounded
 reader for the person's own conversations. Core's app/status tools cover registry
-and service health. The shared launcher is installed in all 26 applications.
+and service health. The shared launcher comes with the Core SDK, so every Pocket
+app that carries the SDK serves it.
 
 The catalog deliberately covers supported application actions, not every HTTP
 route. Deletion, sharing changes, credential administration, service restarts,
