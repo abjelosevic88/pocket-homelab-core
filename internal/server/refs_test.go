@@ -118,18 +118,28 @@ func TestGoOpensItems(t *testing.T) {
 
 func TestFromWeb(t *testing.T) {
 	apps := map[string]*refApp{
-		"notes": {slug: "notes", public: "https://notes.example.com", entities: []coreSDK.Entity{{Kind: "note", Path: "/note/{id}"}}},
-		"sub":   {slug: "sub", public: "https://box.example.com/money", entities: []coreSDK.Entity{{Kind: "tx", Path: "/tx/{id}/edit"}}},
+		"notes":  {slug: "notes", public: "https://notes.example.com", entities: []coreSDK.Entity{{Kind: "note", Path: "/note/{id}"}}},
+		"sub":    {slug: "sub", public: "https://box.example.com/money", entities: []coreSDK.Entity{{Kind: "tx", Path: "/tx/{id}/edit"}}},
+		"tasks":  {slug: "tasks", public: "https://tasks.example.com", entities: cleanEntities([]coreSDK.Entity{{Kind: "task", Path: "/task/{id}", Also: []string{"/list/{_}?task={id}", "/index.php/t/{id}"}}})},
+		"photos": {slug: "photos", public: "https://photos.example.com", entities: []coreSDK.Entity{{Kind: "photo", Path: "/?photo={id}"}}},
 	}
 	for in, want := range map[string]string{
-		"https://notes.example.com/note/5":         "pocket://notes/note/5",
-		"https://notes.example.com/note/5/extra":   "",
-		"https://notes.example.com/notes":          "",
-		"https://box.example.com/money/tx/77/edit": "pocket://sub/tx/77",
-		"https://box.example.com/tx/77/edit":       "",
-		"pocket://Files/file/a%2Fb":                "pocket://files/file/a%2Fb",
-		"pocket://files/file/":                     "",
-		"javascript:alert(1)":                      "",
+		"https://notes.example.com/note/5":                 "pocket://notes/note/5",
+		"https://notes.example.com/note/5/extra":           "",
+		"https://notes.example.com/notes":                  "",
+		"https://box.example.com/money/tx/77/edit":         "pocket://sub/tx/77",
+		"https://box.example.com/tx/77/edit":               "",
+		"pocket://Files/file/a%2Fb":                        "pocket://files/file/a%2Fb",
+		"pocket://files/file/":                             "",
+		"javascript:alert(1)":                              "",
+		"https://tasks.example.com/task/9":                 "pocket://tasks/task/9",
+		"https://tasks.example.com/list/3?task=7":          "pocket://tasks/task/7",
+		"https://tasks.example.com/list/3?view=all&task=7": "pocket://tasks/task/7",
+		"https://tasks.example.com/list/3":                 "",
+		"https://tasks.example.com/list/3/x?task=7":        "",
+		"https://tasks.example.com/index.php/t/12":         "pocket://tasks/task/12",
+		"https://photos.example.com/?photo=ab-12&zoom=2":   "pocket://photos/photo/ab-12",
+		"https://photos.example.com/albums?photo=ab-12":    "",
 	} {
 		if got := normalizeRef(apps, in); got != want {
 			t.Errorf("%s → %q, want %q", in, got, want)

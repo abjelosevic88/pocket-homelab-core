@@ -50,17 +50,87 @@ func (s *Server) refApps(ctx context.Context) map[string]*refApp {
 	return out
 }
 
-// cleanEntities keeps entities with a kind and a path holding {id} once.
+// cleanEntities keeps entities with a kind and a path holding {id} once
+// (and no {_}); other addresses (Also) are kept when they hold {id} once too.
 func cleanEntities(in []coreSDK.Entity) []coreSDK.Entity {
 	var out []coreSDK.Entity
+	ok := func(p string) bool {
+		return strings.HasPrefix(p, "/") && strings.Count(p, "{id}") == 1 && len(p) <= 200
+	}
 	for _, e := range in {
 		e.Kind = strings.ToLower(strings.TrimSpace(e.Kind))
-		if e.Kind == "" || len(e.Kind) > 40 || !strings.HasPrefix(e.Path, "/") || strings.Count(e.Path, "{id}") != 1 || len(e.Path) > 200 {
+		if e.Kind == "" || len(e.Kind) > 40 || !ok(e.Path) || strings.Contains(e.Path, "{_}") {
 			continue
 		}
+		var also []string
+		for _, a := range e.Also {
+			if ok(a) && len(also) < 4 {
+				also = append(also, a)
+			}
+		}
+		e.Also = also
 		out = append(out, e)
 	}
 	return out
+}
+
+// matchEntityPath reads the id out of an address (path below the app's own
+// prefix, and the query) when it fits a path template: {id} is the id, {_}
+// any one path part or query value; query keys may come in any order and
+// other keys are ignored.
+func matchEntityPath(tmpl, path string, query url.Values) (string, bool) {
+	tp, tq, _ := strings.Cut(tmpl, "?")
+	id := ""
+	tparts, parts := strings.Split(tp, "/"), strings.Split(path, "/")
+	if len(tparts) != len(parts) {
+		return "", false
+	}
+	for i, t := range tparts {
+		p := parts[i]
+		switch {
+		case t == "{id}":
+			if p == "" {
+				return "", false
+			}
+			v, err := url.PathUnescape(p)
+			if err != nil {
+				return "", false
+			}
+			id = v
+		case t == "{_}":
+			if p == "" {
+				return "", false
+			}
+		case strings.Contains(t, "{id}"): // a prefix or suffix around the id in one part
+			before, after, _ := strings.Cut(t, "{id}")
+			if len(p) <= len(before)+len(after) || !strings.HasPrefix(p, before) || !strings.HasSuffix(p, after) {
+				return "", false
+			}
+			v, err := url.PathUnescape(p[len(before) : len(p)-len(after)])
+			if err != nil {
+				return "", false
+			}
+			id = v
+		case t != p:
+			return "", false
+		}
+	}
+	if tq != "" {
+		for _, kv := range strings.Split(tq, "&") {
+			k, want, _ := strings.Cut(kv, "=")
+			got := query.Get(k)
+			switch {
+			case got == "":
+				return "", false
+			case want == "{id}":
+				id = got
+			case want == "{_}":
+			case got != want:
+				return "", false
+			}
+		}
+	}
+	return id, id != "" && len(id) <= 200 && !strings.ContainsAny(id, "\x00\n\r")
 }
 
 func (a *refApp) entity(kind string) *coreSDK.Entity {
@@ -99,24 +169,13 @@ func fromWeb(apps map[string]*refApp, raw string) (coreSDK.Ref, bool) {
 			}
 			path = strings.TrimPrefix(path, prefix)
 		}
+		query := u.Query()
 		for _, e := range a.entities {
-			cand := path
-			if strings.Contains(e.Path, "?") {
-				cand += "?" + u.RawQuery
+			for _, tmpl := range append([]string{e.Path}, e.Also...) {
+				if id, ok := matchEntityPath(tmpl, path, query); ok {
+					return coreSDK.Ref{App: a.slug, Kind: e.Kind, ID: id}, true
+				}
 			}
-			before, after, _ := strings.Cut(e.Path, "{id}")
-			if !strings.HasPrefix(cand, before) || !strings.HasSuffix(cand, after) || len(cand) <= len(before)+len(after) {
-				continue
-			}
-			mid := cand[len(before) : len(cand)-len(after)]
-			if strings.ContainsAny(mid, "/?&#") {
-				continue
-			}
-			id, err := url.PathUnescape(mid)
-			if err != nil || id == "" || len(id) > 200 {
-				continue
-			}
-			return coreSDK.Ref{App: a.slug, Kind: e.Kind, ID: id}, true
 		}
 	}
 	return coreSDK.Ref{}, false

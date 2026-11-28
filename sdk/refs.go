@@ -28,6 +28,11 @@ type Entity struct {
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
 	Path string `json:"path"`
+	// Also are other web addresses that open the same item (older links,
+	// a page that needs a parent id), so pasted ones count as links too:
+	// "/list/{_}?task={id}", "/index.php/apps/notes/note/{id}". {_} is any one
+	// path part or query value. At most 4; Path is what Core opens.
+	Also []string `json:"also,omitempty"`
 }
 
 // URIScheme starts every item address.

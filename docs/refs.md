@@ -17,7 +17,7 @@ core.Manifest{
 }
 ```
 
-`Path` opens one item in the app (`{id}` is path-escaped; a query works too: `"/?task={id}"`). With it Core can:
+`Path` opens one item in the app (`{id}` is path-escaped; a query works too: `"/?task={id}"`). `Also` lists up to four other web addresses that open the same item, so pasted ones count too: `Also: []string{"/list/{_}?task={id}"}` (`{_}` = any one path part or query value; query keys in any order, other keys ignored). With it Core can:
 
 - turn `pocket://notes/note/12` into `https://notes…/note/12` (also `/go/notes/note/12` on Core redirects there),
 - turn a pasted web address of a note back into `pocket://notes/note/12`, so links people paste between apps count.
