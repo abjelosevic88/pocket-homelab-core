@@ -57,7 +57,12 @@ var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 // pca_ token (every later start). The response carries the app token only
 // when it was just minted; apps must persist it.
 func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	// A registration runs to the end even when the app stops waiting for the answer: cut off
+	// halfway (a slow first boot, 100 apps registering at once) it left an app without its links
+	// switched on or without its sign-in client, and the app's next registration counts as a
+	// returning app, which approves nothing.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer cancel()
 	tok := bearer(r)
 	if tok == "" {
 		writeErr(w, http.StatusUnauthorized, "registration key or app token required")
