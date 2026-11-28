@@ -229,6 +229,14 @@ func TestPickTokenAndSources(t *testing.T) {
 	if in["active"] != false {
 		t.Fatalf("another app may use a pick token: %v", in)
 	}
+	res, err := http.Get(e.srv.URL + "/pick")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' https://files.example.com https://notes.example.com") || !strings.Contains(csp, "frame-ancestors 'self' https://files.example.com https://notes.example.com") {
+		t.Fatalf("picker CSP: %s", csp)
+	}
 	// signed out: nothing
 	if c := e.tokenOnly("GET", "/api/v1/pick/sources", "", nil, nil); c != 401 {
 		t.Fatalf("signed out: %d", c)

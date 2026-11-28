@@ -90,7 +90,9 @@ func (s *Server) pickRoutes(r chi.Router) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors "+strings.Join(s.appOrigins(r), " ")+"; base-uri 'none'; form-action 'none'")
+		origins := strings.Join(s.appOrigins(r), " ")
+		// app icons load from the apps' own addresses; thumbnails come through Core
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src "+origins+" data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors "+origins+"; base-uri 'none'; form-action 'none'")
 		w.Write(pickHTML)
 	})
 	r.Route("/api/v1/pick", func(r chi.Router) {
