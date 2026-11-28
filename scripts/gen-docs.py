@@ -15,7 +15,7 @@ The data:
                               catalog and the site's catalog-meta.json, plus Pocket Box's tiers and
                               bundles (bundles.json, apps.nix). `--refresh` rebuilds it; the App catalog
                               workflow does that and commits it when it changes.
-  internal/server/mcp_catalog_*.go
+  internal/mcpcatalog/*.go (internal/server/mcp_catalog_*.go before Core 0.51)
                               the AI tools per app, counted from the source and checked against the
                               tool count pinned in mcp_app_catalog_golden_test.go.
 
@@ -140,7 +140,8 @@ def mcp_tools() -> dict:
     """Read and change tools per app, counted from the reviewed MCP catalog source."""
     counts = {}
     call = re.compile(r'\bb\.(read|write|add)\(\s*"([a-z0-9_-]+)"')
-    for f in sorted((ROOT / 'internal' / 'server').glob('mcp_catalog_*.go')):
+    files = sorted((ROOT / 'internal' / 'mcpcatalog').glob('*.go')) or sorted((ROOT / 'internal' / 'server').glob('mcp_catalog_*.go'))
+    for f in files:
         if f.name.endswith('_test.go'):
             continue
         for kind, app in call.findall(f.read_text()):
@@ -150,7 +151,7 @@ def mcp_tools() -> dict:
     pinned = int(re.search(r'mcpAppCatalogGoldenTools\s*=\s*(\d+)', golden).group(1))
     found = sum(c['read'] + c['change'] for c in counts.values())
     if found != pinned:
-        sys.exit(f'gen-docs: counted {found} MCP tools in mcp_catalog_*.go but the golden test pins {pinned}. '
+        sys.exit(f'gen-docs: counted {found} MCP tools in the MCP catalog source but the golden test pins {pinned}. '
                  'Either the golden test is behind, or a tool is declared in a way this script does not see '
                  '(it counts b.read/b.write/b.add calls).')
     return counts
