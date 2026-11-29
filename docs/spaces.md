@@ -8,7 +8,7 @@ Everything in Pocket is private to its owner. Spaces are how an owner shares one
 | `"household"` | everyone with an account on this box |
 | `"space:<n>"` | the people in a space: a partner ("Us two"), the kids, a book club |
 
-People make spaces themselves in Core → Settings → **Spaces** (a partner space is exactly two people; any member may rename it or change who is in it; whoever made it, or an admin, deletes it; anyone may leave). The household is always there and not stored.
+People make spaces themselves in Core → Settings → **Spaces** (a partner space is exactly two people; any member may rename it; whoever made it, or an admin, changes its members or deletes it; anyone may leave). The household is always there and not stored.
 
 ## In an app
 

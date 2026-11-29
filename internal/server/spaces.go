@@ -82,8 +82,12 @@ func (s *Server) spacesPerson(w http.ResponseWriter, r *http.Request) *store.Use
 	return p.User
 }
 
+func canManageSpace(p *Principal, sp *store.Space) bool {
+	return p != nil && p.User != nil && (sp.CreatedBy == p.User.ID || sp.CreatedBy == 0 || p.IsAdmin())
+}
+
 // handleMySpaces: GET /api/v1/me/spaces → the household and the person's spaces,
-// each with whether they may delete it.
+// each with whether they may manage or delete it.
 func (s *Server) handleMySpaces(w http.ResponseWriter, r *http.Request) {
 	u := s.spacesPerson(w, r)
 	if u == nil {
@@ -97,11 +101,14 @@ func (s *Server) handleMySpaces(w http.ResponseWriter, r *http.Request) {
 	type row struct {
 		coreSDK.Space
 		SpaceID   int64 `json:"space_id,omitempty"`
+		CanManage bool  `json:"can_manage"`
 		CanDelete bool  `json:"can_delete"`
 	}
+	p := principalFrom(r.Context())
 	out := []row{{Space: all[0]}}
 	for i, sp := range own {
-		out = append(out, row{Space: all[i+1], SpaceID: sp.ID, CanDelete: sp.CreatedBy == u.ID || sp.CreatedBy == 0 || principalFrom(r.Context()).IsAdmin()})
+		can := canManageSpace(p, &sp)
+		out = append(out, row{Space: all[i+1], SpaceID: sp.ID, CanManage: can, CanDelete: can})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -196,7 +203,8 @@ func (s *Server) mySpace(w http.ResponseWriter, r *http.Request, u *store.User) 
 	return nil
 }
 
-// handleUpdateSpace: PUT /api/v1/me/spaces/{id} — any member may rename it or change who is in it.
+// handleUpdateSpace: PUT /api/v1/me/spaces/{id} — any member may rename it;
+// only whoever made it (or an admin) may change its kind or who is in it.
 func (s *Server) handleUpdateSpace(w http.ResponseWriter, r *http.Request) {
 	u := s.spacesPerson(w, r)
 	if u == nil {
@@ -209,6 +217,11 @@ func (s *Server) handleUpdateSpace(w http.ResponseWriter, r *http.Request) {
 	var in spaceInput
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	changingKind := in.Kind != nil && cleanSpaceKind(*in.Kind) != sp.Kind
+	if (in.Members != nil || changingKind) && !canManageSpace(principalFrom(r.Context()), sp) {
+		writeErr(w, http.StatusForbidden, "only the person who made this space can change who is in it")
 		return
 	}
 	if in.Name != nil {
@@ -272,7 +285,7 @@ func (s *Server) handleDeleteSpace(w http.ResponseWriter, r *http.Request) {
 	if sp == nil {
 		return
 	}
-	if sp.CreatedBy != u.ID && sp.CreatedBy != 0 && !principalFrom(r.Context()).IsAdmin() {
+	if !canManageSpace(principalFrom(r.Context()), sp) {
 		writeErr(w, http.StatusForbidden, "only the person who made this space can delete it; you can leave it")
 		return
 	}

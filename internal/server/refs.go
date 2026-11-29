@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/abjelosevic88/pocket-homelab-core/internal/store"
 	coreSDK "github.com/abjelosevic88/pocket-homelab-core/sdk"
 	"github.com/go-chi/chi/v5"
 )
@@ -23,6 +24,7 @@ const (
 
 // refApp is what turning addresses into web addresses needs about one app.
 type refApp struct {
+	id                       int64
 	slug, name, icon, public string
 	entities                 []coreSDK.Entity
 }
@@ -45,7 +47,7 @@ func (s *Server) refApps(ctx context.Context) map[string]*refApp {
 		if icon != "" && !strings.HasPrefix(icon, "http://") && !strings.HasPrefix(icon, "https://") {
 			icon = public + "/" + strings.TrimLeft(icon, "/")
 		}
-		out[a.Slug] = &refApp{slug: a.Slug, name: a.Name, icon: icon, public: public, entities: cleanEntities(m.Entities)}
+		out[a.Slug] = &refApp{id: a.ID, slug: a.Slug, name: a.Name, icon: icon, public: public, entities: cleanEntities(m.Entities)}
 	}
 	return out
 }
@@ -303,7 +305,7 @@ func (s *Server) handleBacklinks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []coreSDK.Backlink{})
 		return
 	}
-	out, err := s.backlinks(ctx, u.ID, ref.String())
+	out, err := s.backlinks(ctx, u, ref.String())
 	if err != nil {
 		s.fail(w, err, "backlinks")
 		return
@@ -311,8 +313,8 @@ func (s *Server) handleBacklinks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) backlinks(ctx context.Context, userID int64, uri string) ([]coreSDK.Backlink, error) {
-	rows, err := s.store.Backlinks(ctx, userID, uri, maxBacklinks)
+func (s *Server) backlinks(ctx context.Context, u *store.User, uri string) ([]coreSDK.Backlink, error) {
+	rows, err := s.store.Backlinks(ctx, u.ID, uri, maxBacklinks)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +326,7 @@ func (s *Server) backlinks(ctx context.Context, userID int64, uri string) ([]cor
 			continue
 		}
 		b := coreSDK.Backlink{URI: row.FromURI, App: ref.App, AppName: ref.App, Kind: ref.Kind, Title: row.FromTitle, UpdatedAt: row.UpdatedAt}
-		if a := apps[ref.App]; a != nil {
+		if a := apps[ref.App]; a != nil && s.appAdmits(ctx, a.id, u) {
 			b.AppName, b.Icon = a.name, a.icon
 			if e := a.entity(ref.Kind); e != nil {
 				b.KindName = e.Name
@@ -364,7 +366,7 @@ func (s *Server) handleMyRefs(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "uri must be a pocket:// address or the web address of an item in a Pocket app")
 		return
 	}
-	from, err := s.backlinks(ctx, p.User.ID, uri)
+	from, err := s.backlinks(ctx, p.User, uri)
 	if err != nil {
 		s.fail(w, err, "backlinks")
 		return
@@ -380,8 +382,12 @@ func (s *Server) handleMyRefs(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
+		a := apps[ref.App]
+		if a != nil && !s.appAdmits(ctx, a.id, p.User) {
+			continue
+		}
 		item := map[string]any{"uri": row.ToURI, "app": ref.App, "kind": ref.Kind, "id": ref.ID, "title": s.store.RefTitle(ctx, p.User.ID, row.ToURI)}
-		if a := apps[ref.App]; a != nil {
+		if a != nil {
 			item["app_name"], item["icon"], item["url"] = a.name, a.icon, a.webURL(ref)
 		}
 		to = append(to, item)

@@ -5,7 +5,7 @@ import { Confirm, Field, Loading, Modal, Switch, errMsg, useAsync, useToast } fr
 import { Icon } from '../components/icons'
 
 interface Member { email: string; name: string }
-interface Space { id: string; name: string; kind: 'household' | 'partner' | 'custom'; members: Member[]; space_id?: number; can_delete: boolean }
+interface Space { id: string; name: string; kind: 'household' | 'partner' | 'custom'; members: Member[]; space_id?: number; can_manage?: boolean; can_delete: boolean }
 
 const first = (m: Member) => (m.name || m.email).split(' ')[0]
 
@@ -67,6 +67,7 @@ export function MySpaces() {
 function SpaceModal({ space, people, onClose, onSaved }: { space: Space | null; people: Member[]; onClose: () => void; onSaved: () => void }) {
   const { user } = useApp()
   const { toast } = useToast()
+  const canManage = !space || (space.can_manage ?? space.can_delete)
   const [name, setName] = useState(space?.name || '')
   const [partner, setPartner] = useState(space?.kind === 'partner')
   const [picked, setPicked] = useState<Set<string>>(() => new Set((space?.members || []).map(m => m.email).filter(e => e !== user?.email)))
@@ -76,13 +77,13 @@ function SpaceModal({ space, people, onClose, onSaved }: { space: Space | null; 
     if (p.has(email)) n.delete(email); else n.add(email)
     return n
   })
-  const ok = name.trim() !== '' && picked.size > 0 && (!partner || picked.size === 1)
+  const ok = name.trim() !== '' && (!canManage || (picked.size > 0 && (!partner || picked.size === 1)))
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!ok) return
     setBusy(true)
     try {
-      const body = { name: name.trim(), kind: partner ? 'partner' : 'custom', members: [...picked] }
+      const body = canManage ? { name: name.trim(), kind: partner ? 'partner' : 'custom', members: [...picked] } : { name: name.trim() }
       if (space) await api.put(`${V1}/me/spaces/${space.space_id}`, body)
       else await api.post(`${V1}/me/spaces`, body)
       onSaved()
@@ -95,13 +96,13 @@ function SpaceModal({ space, people, onClose, onSaved }: { space: Space | null; 
         <Field label="Name"><input autoFocus value={name} maxLength={60} placeholder={partner ? 'Us two' : 'The kids, Book club…'} onChange={e => setName(e.target.value)} /></Field>
         <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <span>Just the two of us</span>
-          <Switch on={partner} label="Just the two of us" onChange={v => { setPartner(v); if (v && picked.size > 1) setPicked(new Set([...picked].slice(0, 1))) }} />
+          <Switch on={partner} disabled={!canManage} label="Just the two of us" onChange={v => { setPartner(v); if (v && picked.size > 1) setPicked(new Set([...picked].slice(0, 1))) }} />
         </div>
-        <Field label={partner ? 'With' : 'Who is in it'} help="You're always in it.">
+        <Field label={partner ? 'With' : 'Who is in it'} help={canManage ? "You're always in it." : 'Only whoever made this space can change who is in it.'}>
           <div className="stack tight">
             {people.map(p => (
-              <label key={p.email} className="row" style={{ alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input type={partner ? 'radio' : 'checkbox'} name="space-member" checked={picked.has(p.email)} onChange={() => toggle(p.email)} />
+              <label key={p.email} className="row" style={{ alignItems: 'center', gap: 10, cursor: canManage ? 'pointer' : 'default', opacity: canManage ? 1 : 0.65 }}>
+                <input type={partner ? 'radio' : 'checkbox'} name="space-member" disabled={!canManage} checked={picked.has(p.email)} onChange={() => toggle(p.email)} />
                 <span className="grow">{p.name || p.email}</span>
                 <span className="muted small">{p.email}</span>
               </label>

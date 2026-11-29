@@ -168,7 +168,7 @@ func TestSpaces(t *testing.T) {
 	if len(spaces) != 1 {
 		t.Fatalf("gran sees a space she is not in: %+v", spaces)
 	}
-	// a member who is not the maker: may change it, may not delete it, may leave
+	// a member who is not the maker: may rename it, may not change kind/members or delete it, may leave
 	e.cj = nil
 	if c := e.do("POST", "/api/v1/auth/login", "", map[string]string{"email": "kid@example.com", "password": "password123"}, nil); c != 200 {
 		t.Fatalf("kid login: %d", c)
@@ -176,6 +176,12 @@ func TestSpaces(t *testing.T) {
 	id := strings.TrimPrefix(sp.ID, "space:")
 	if c := e.do("PUT", "/api/v1/me/spaces/"+id, "", map[string]any{"name": "Kid & Ana"}, nil); c != 200 {
 		t.Fatalf("member rename: %d", c)
+	}
+	if c := e.do("PUT", "/api/v1/me/spaces/"+id, "", map[string]any{"kind": "custom"}, nil); c != 403 {
+		t.Fatalf("member widening kind: %d", c)
+	}
+	if c := e.do("PUT", "/api/v1/me/spaces/"+id, "", map[string]any{"members": []string{"gran@example.com"}}, nil); c != 403 {
+		t.Fatalf("member changing members: %d", c)
 	}
 	if c := e.do("DELETE", "/api/v1/me/spaces/"+id, "", nil, nil); c != 403 {
 		t.Fatalf("member delete: %d", c)
@@ -253,6 +259,65 @@ func TestPickTokenAndSources(t *testing.T) {
 	}
 	if c := e.do("GET", "/api/v1/pick/items?app=tasks", "", nil, nil); c != 404 {
 		t.Fatalf("app without attach: %d", c)
+	}
+	// audience restriction: a member excluded from files cannot see it, list items, fetch thumbs or introspect a pick token
+	filesApp, err := e.st.GetAppBySlug(context.Background(), "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filesSv, err := e.st.GetServiceByApp(context.Background(), filesApp.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filesSv.Audience = "admins"
+	if err := e.st.SaveService(context.Background(), filesSv, func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	kidUser, _ := e.st.GetUserByEmail(context.Background(), "kid@example.com")
+	kidPickTok := e.s.mintPickToken(kidUser.ID, "files")
+	in = nil
+	e.tokenOnly("POST", "/api/v1/auth/introspect", reg.Token, map[string]string{"token": kidPickTok}, &in)
+	if in["active"] != false || in["reason"] != linkNotInAudience {
+		t.Fatalf("pick token outside audience: %v", in)
+	}
+	e.cj = nil
+	if c := e.do("POST", "/api/v1/auth/login", "", map[string]string{"email": "kid@example.com", "password": "password123"}, nil); c != 200 {
+		t.Fatalf("kid login: %d", c)
+	}
+	src = struct {
+		Sources []struct{ App string }
+		Origins []string
+	}{}
+	if c := e.do("GET", "/api/v1/pick/sources", "", nil, &src); c != 200 || len(src.Sources) != 0 {
+		t.Fatalf("restricted member sees files source: %d %+v", c, src)
+	}
+	if c := e.do("GET", "/api/v1/pick/items?app=files", "", nil, nil); c != 404 {
+		t.Fatalf("restricted member lists files: %d", c)
+	}
+	if c := e.do("GET", "/api/v1/pick/thumb?app=files&id=12", "", nil, nil); c != 404 {
+		t.Fatalf("restricted member fetches thumb: %d", c)
+	}
+}
+
+func TestRefsRespectAudience(t *testing.T) {
+	e, notes, tasks := phase5Env(t)
+	if c := e.tokenOnly("PUT", "/api/v1/refs", notes, map[string]any{
+		"user": "kid@example.com",
+		"from": map[string]string{"uri": "pocket://notes/note/3", "title": "Secret"},
+		"to":   []string{"pocket://tasks/task/9"},
+	}, nil); c != 200 {
+		t.Fatalf("put refs: %d", c)
+	}
+	// restrict notes to admins only; kid's backlinks in tasks and /me/refs must not expose notes
+	notesApp, _ := e.st.GetAppBySlug(context.Background(), "notes")
+	notesSv, _ := e.st.GetServiceByApp(context.Background(), notesApp.ID)
+	notesSv.Audience = "admins"
+	if err := e.st.SaveService(context.Background(), notesSv, func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	var back []coreSDK.Backlink
+	if c := e.tokenOnly("GET", "/api/v1/refs/backlinks?user=kid@example.com&uri=pocket://tasks/task/9", tasks, nil, &back); c != 200 || len(back) != 0 {
+		t.Fatalf("restricted notes leaked in backlinks: %d %+v", c, back)
 	}
 }
 

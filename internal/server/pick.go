@@ -77,6 +77,11 @@ func (s *Server) introspectPickToken(w http.ResponseWriter, r *http.Request, cal
 		inactive("")
 		return true
 	}
+	targetApp, err := s.store.GetAppBySlug(r.Context(), t.target)
+	if err != nil || !s.appAdmits(r.Context(), targetApp.ID, u) {
+		inactive(linkNotInAudience)
+		return true
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"active": true, "iss": s.oidc.Issuer, "kind": "delegated", "scope": coreSDK.ScopeAttach, "audience": t.target, "expires_at": store.Stamp(t.exp),
 		"user": map[string]any{"id": u.ID, "sub": u.Subject, "auth_revision": u.AuthRevision, "email": u.Email, "name": u.Name, "role": u.Role},
@@ -133,6 +138,7 @@ func (s *Server) pickAuth(next http.Handler) http.Handler {
 // handlePickSources lists the apps the person can pick from, and the origins
 // the picker may hand a choice to.
 func (s *Server) handlePickSources(w http.ResponseWriter, r *http.Request) {
+	u := pickUser(r.Context())
 	apps := s.refApps(r.Context())
 	list, err := s.store.ListApps(r.Context())
 	if err != nil {
@@ -148,6 +154,9 @@ func (s *Server) handlePickSources(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []source{}
 	for _, a := range list {
+		if !s.appAdmits(r.Context(), a.ID, u) {
+			continue
+		}
 		var m Manifest
 		if json.Unmarshal(a.Manifest, &m) != nil || m.Attach == nil {
 			continue
@@ -180,9 +189,10 @@ func (s *Server) handlePickSources(w http.ResponseWriter, r *http.Request) {
 
 // pickTarget finds an app the person may pick from, and its API address.
 func (s *Server) pickTarget(w http.ResponseWriter, r *http.Request) (*store.App, *url.URL) {
+	u := pickUser(r.Context())
 	slug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("app")))
 	a, err := s.store.GetAppBySlug(r.Context(), slug)
-	if err == nil {
+	if err == nil && s.appAdmits(r.Context(), a.ID, u) {
 		var m Manifest
 		if json.Unmarshal(a.Manifest, &m) == nil && m.Attach != nil {
 			if base, err := url.Parse(a.URL); err == nil && base.Host != "" && base.User == nil && (base.Scheme == "http" || base.Scheme == "https") {

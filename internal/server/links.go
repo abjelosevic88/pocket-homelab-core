@@ -52,7 +52,7 @@ const (
 // capabilityOffers are the SDK's own words for the pocket:* scopes, for a rule
 // (which has no single target to ask).
 var capabilityOffers = func() map[string]coreSDK.Offer {
-	all := coreSDK.Capabilities{Search: &coreSDK.Searchable{}, Day: &coreSDK.DayFeed{}, Widget: &coreSDK.Widget{}, Capture: &coreSDK.QuickCapture{Kinds: []coreSDK.CaptureKind{{Kind: "x"}}}}
+	all := coreSDK.Capabilities{Search: &coreSDK.Searchable{}, Day: &coreSDK.DayFeed{}, Widget: &coreSDK.Widget{}, Capture: &coreSDK.QuickCapture{Kinds: []coreSDK.CaptureKind{{Kind: "x"}}}, Attach: &coreSDK.Attachable{}}
 	out := map[string]coreSDK.Offer{}
 	for _, o := range all.Offers() {
 		out[o.Scope] = o
