@@ -429,3 +429,44 @@ func TestChangeFeedFanOutAndFull(t *testing.T) {
 		t.Fatalf("full after = %s", ids(c))
 	}
 }
+
+// A migration that rebuilds a table another table's trigger names fails
+// while the triggers are in; DropChangeTriggers before, Install after.
+func TestChangeFeedTableRebuildMigration(t *testing.T) {
+	db, _ := feedDB(t)
+	ctx := context.Background()
+	rebuild := []string{
+		`CREATE TABLE invoices_new (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, number TEXT, deleted INTEGER NOT NULL DEFAULT 0, note TEXT)`,
+		`INSERT INTO invoices_new (id, user_id, number, deleted) SELECT id, user_id, number, deleted FROM invoices`,
+		`DROP TABLE invoices`,
+		`ALTER TABLE invoices_new RENAME TO invoices`,
+	}
+	run := func() error {
+		tx, _ := db.Begin()
+		defer tx.Rollback()
+		for _, s := range rebuild {
+			if _, err := tx.Exec(s); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	}
+	if err := run(); err == nil {
+		t.Log("note: this SQLite let the rebuild through with the triggers in")
+	}
+	if err := DropChangeTriggers(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil {
+		t.Fatalf("the rebuild without triggers: %v", err)
+	}
+	if err := testFeed.Install(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	cur := readFeed(t, db, "7", "", 0).Cursor
+	mustExec(t, db, `INSERT INTO invoices(id, user_id, number) VALUES (5, 7, 'A-5')`)
+	mustExec(t, db, `INSERT INTO lines(invoice_id, amount) VALUES (5, 10)`)
+	if s := summary(readFeed(t, db, "7", cur, 0)); s != "invoice:5:upsert=10" {
+		t.Fatalf("after the migration = %s", s)
+	}
+}

@@ -61,12 +61,19 @@ var changeFeed = &core.ChangeFeed{Sources: []core.ChangeSource{
   column changes all the time without changing the record (a sync token,
   "last seen").
 
-At start, after the migrations (a migration that rebuilds a table drops its
-triggers; `Install` puts them back):
+Before the migrations, drop the triggers; after them, install them again:
 
 ```go
+if err := core.DropChangeTriggers(ctx, db); err != nil { return err }
+// … the app's migrations …
 if err := changeFeed.Install(ctx, db); err != nil { return err }
 ```
+
+A migration that rebuilds a table (create the new one, drop the old, rename)
+fails while another table's trigger names it (`error in trigger …: no such
+table`), and the rebuilt table loses its own triggers. Changes the
+migrations make are not journalled; a reader's next full listing covers them.
+`Install` also prunes the journal, so it stays small when nobody reads it.
 
 The route, behind the normal auth, and the link check:
 
