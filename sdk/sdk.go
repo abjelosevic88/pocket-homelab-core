@@ -184,6 +184,13 @@ type Introspection struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
 	} `json:"app,omitempty"`
+	// Client is the AI connection behind a pcu_mcp_ token (Core's MCP
+	// gateway calling the app for an assistant): its client id and the name
+	// the person approved. Nil for every other token.
+	Client *struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"client,omitempty"`
 }
 
 // Options tune the client.

@@ -206,6 +206,7 @@ func Build() []*Tool {
 	b.cameras()
 	b.analytics()
 	b.camerasWrites()
+	b.insights()
 	return b.out
 }
 

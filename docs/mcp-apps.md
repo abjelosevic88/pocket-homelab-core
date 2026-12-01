@@ -1,7 +1,7 @@
 # Application tools through Core
 
 One remote MCP connection to `https://core.example.com/mcp` can use the main
-workflows in <!-- gen:mcp-app-count -->69<!-- /gen:mcp-app-count --> Pocket apps. It works from another computer or a cloud
+workflows in <!-- gen:mcp-app-count -->70<!-- /gen:mcp-app-count --> Pocket apps. It works from another computer or a cloud
 assistant with network access to that URL. The person needs a Core account;
 SSH access and application API keys are unnecessary.
 
@@ -177,7 +177,7 @@ These are curated operations, not an export of every API route. Native tool name
 start with `pocket_<app>_`; the assistant discovers the exact argument schemas.
 The three status tools work across all registered, permitted Pocket apps.
 
-The catalog has <!-- gen:mcp-tool-count -->727<!-- /gen:mcp-tool-count --> tools in <!-- gen:mcp-app-count -->69<!-- /gen:mcp-app-count --> apps. *Read* tools only look;
+The catalog has <!-- gen:mcp-tool-count -->729<!-- /gen:mcp-tool-count --> tools in <!-- gen:mcp-app-count -->70<!-- /gen:mcp-app-count --> apps. *Read* tools only look;
 *change* tools create or update. `scripts/gen-docs.py` writes this table from
 `mcp_catalog_*.go`, so it can't fall behind.
 
@@ -210,6 +210,7 @@ The catalog has <!-- gen:mcp-tool-count -->727<!-- /gen:mcp-tool-count --> tools
 | [Habits](https://pockethomelab.com/apps/habits/) | A habit tracker based on the one-page bullet-journal spread: a month grid, a few scores and one good thing a day. | 3 | 2 |
 | [Home](https://pockethomelab.com/apps/home/) | Look after your home: appliances, upkeep that reminds you before it is due, repairs and what they cost, and meter readings. | 15 | 9 |
 | [Hub](https://pockethomelab.com/apps/hub/) | A personal home page for your box: your apps, today's tasks and meals, quick capture and widgets in one place. | 1 | 1 |
+| Insights | Your Pocket apps read together: fixed measures across apps, answered only for an AI connection you allowed and within your privacy tiers. | 2 | 0 |
 | [Inventory](https://pockethomelab.com/apps/inventory/) | A home inventory for the household: what you own, how many, where it is and whose it is. | 3 | 3 |
 | [Invoicing](https://pockethomelab.com/apps/invoicing/) | Invoices, time tracking and payments for freelancers and one-person businesses, on your own server. | 3 | 3 |
 | [Jobs](https://pockethomelab.com/apps/jobs/) | Your job search in one place: jobs on a board from saved to hired, postings read from a link, interviews in your calendar… | 11 | 3 |
@@ -338,7 +339,10 @@ The gateway never forwards an assistant's OAuth token or uses a box administrato
 credential. For each call it mints an internal `pcu_mcp_` credential, bound to that
 user's grant and the target app, expiring after 60 seconds. Only that app's
 registered `pca_` credential can introspect it. It is removed after the call and
-is not accepted as a general Core API token. This works with existing Pocket
+is not accepted as a general Core API token. Introspecting it also names the AI
+connection that is calling (`client`: its id and the name the person approved), so
+an app can hold consent per connection: Pocket Insights answers only connections
+the person allowed in Insights, for the apps and privacy tiers they chose. This works with existing Pocket
 SDKs that recognize Core `pcu_` tokens. Apps must not cache introspection beyond
 credential validity; the shipped default SDK clients do not cache it.
 

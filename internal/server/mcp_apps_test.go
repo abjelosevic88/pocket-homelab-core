@@ -139,6 +139,10 @@ func TestMCPApplicationIdentityAndRetries(t *testing.T) {
 		if !ok || user["email"] != f.user.Email {
 			t.Error("wrong user forwarded")
 		}
+		// the AI connection that is calling, so an app can hold consent per connection
+		if client, ok := result["client"].(map[string]any); !ok || client["id"] != f.clientID || client["name"] == "" {
+			t.Errorf("calling connection not named: %v", result["client"])
+		}
 		if r.URL.Path != "/api/v1/notes" || r.Method != "POST" {
 			t.Errorf("unexpected path/method %s %s", r.Method, r.URL.Path)
 		}

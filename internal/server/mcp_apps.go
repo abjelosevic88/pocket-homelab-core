@@ -373,8 +373,16 @@ func (s *Server) introspectMCPAppToken(w http.ResponseWriter, r *http.Request, c
 		inactive()
 		return
 	}
+	// client: the AI connection that is calling (the OAuth client of the grant,
+	// or a connection token's own client), so an app can hold consent per
+	// connection; its name is what the person saw when they approved it.
+	client := map[string]any{"id": secret.ClientID, "name": ""}
+	if c, err := s.store.GetMCPOAuthClient(r.Context(), secret.ClientID); err == nil {
+		client["name"] = c.Name
+	}
 	writeJSON(w, 200, map[string]any{"active": true, "iss": s.oidc.Issuer, "kind": "user", "scope": binding.scopes(), "audience": binding.Target, "expires_at": secret.ExpiresAt,
-		"user": map[string]any{"id": user.ID, "sub": user.Subject, "auth_revision": user.AuthRevision, "email": user.Email, "name": user.Name, "role": user.Role}})
+		"user":   map[string]any{"id": user.ID, "sub": user.Subject, "auth_revision": user.AuthRevision, "email": user.Email, "name": user.Name, "role": user.Role},
+		"client": client})
 }
 
 // Catalog schema compilation is checked once, before any requests are accepted.

@@ -171,6 +171,13 @@ def and_list(words: list) -> str:
     return ', '.join(words[:-1]) + ' and ' + words[-1] if len(words) > 1 else ''.join(words)
 
 
+# Apps with AI tools in Core that are in neither the signed catalog nor on the box yet (built,
+# running, not published). They are listed by name only; any other unknown slug is still an error.
+UNLISTED = {
+    'insights': ('Pocket Insights', 'Your Pocket apps read together: fixed measures across apps, answered only for an AI connection you allowed and within your privacy tiers.'),
+}
+
+
 def build(snap: dict, tools: dict) -> dict:
     apps = {a['slug']: a for a in snap['apps']}
     pocket = [a for a in snap['apps'] if a['slug'] != 'core']
@@ -179,6 +186,9 @@ def build(snap: dict, tools: dict) -> dict:
     for b in snap['box']['bundles']:
         for s in b['apps']:
             bundles_of.setdefault(s, []).append(b['name'])
+    for slug, (name, description) in UNLISTED.items():
+        if slug in tools and slug not in apps:
+            apps[slug] = {'slug': slug, 'name': name, 'description': description, 'category': 'other', 'page': '', 'in_catalog': False, 'on_box': False}
     unknown = sorted(set(tools) - set(apps))
     if unknown:
         sys.exit(f'gen-docs: MCP tools for apps the snapshot does not know: {", ".join(unknown)} (run --refresh)')

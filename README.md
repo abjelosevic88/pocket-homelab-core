@@ -263,7 +263,7 @@ included. A single connection covers all of them without individual MCP servers.
 
 ### Application tools and examples
 
-The gateway has <!-- gen:mcp-tool-count -->727<!-- /gen:mcp-tool-count --> curated tools for <!-- gen:mcp-app-count -->69<!-- /gen:mcp-app-count --> Pocket apps
+The gateway has <!-- gen:mcp-tool-count -->729<!-- /gen:mcp-tool-count --> curated tools for <!-- gen:mcp-app-count -->70<!-- /gen:mcp-app-count --> Pocket apps
 ([the list](docs/mcp-apps.md#current-coverage)). Your
 assistant discovers only tools for apps shared with you and scopes you approved.
 Applications still enforce their own item, calendar, file-space and group permissions.
