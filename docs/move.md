@@ -66,3 +66,9 @@ Pocket Move declares `move:export` and `move:import` in every Pocket app. They
 arrive off: switch them on in **Links** (the Pocket Move card has *Switch all
 on*). An app that has not adopted this yet shows *Can't work* (`not_offered`),
 and Move greys it out with "needs an update".
+
+## Only what changed
+
+A reader that comes back often (Pocket Insights, every night) can read only
+what changed since last time, deletions included, through the app's change
+feed under the same `move:export` link: see [changes](changes.md).
