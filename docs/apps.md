@@ -1,6 +1,6 @@
 # Every Pocket app
 
-There are <!-- gen:app-count -->102<!-- /gen:app-count --> Pocket apps besides Core. <!-- gen:catalog-count -->101<!-- /gen:catalog-count --> of them are in the signed
+There are <!-- gen:app-count -->103<!-- /gen:app-count --> Pocket apps besides Core. <!-- gen:catalog-count -->102<!-- /gen:catalog-count --> of them are in the signed
 [app catalog](installer.md#the-app-catalog), so Core can install them. Pocket Box
 ships <!-- gen:box-count -->101<!-- /gen:box-count -->.
 
@@ -178,4 +178,5 @@ can be in more than one.
 | App | What it does | Tier | Bundles | AI tools |
 |---|---|---|---|--:|
 | Analytics | Self-hosted website analytics without cookies (a Google Analytics / Plausible alternative). | Not on the box | – | 27 |
+| Insights | Self-hosted cross-app analysis for the Pocket apps: reads Garage and Money through Pocket Core links… | Not on the box | – | 2 |
 <!-- /gen:apps-table -->
