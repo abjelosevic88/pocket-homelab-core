@@ -10,12 +10,15 @@ agent uses Core tools to fetch current data and resolves ambiguous items before
 changing them. The source remains pinned while a conversation is open. **Use
 current item** starts a separate conversation after navigating elsewhere.
 
-**Hide it:** Core → Settings → Profile → Ask AI → *Show the Ask AI button* (on by
-default). Off removes Ask and the ⌖ target from every app's header for that person.
-The launcher asks Core (`GET /api/v1/ask/button`, credentialed, answered with CORS only
-to registered app origins) on load and when the tab comes back, and remembers the last
-answer per app so a hidden button doesn't flash in. Profile uses
-`GET/PUT /api/v1/me/ask-button`.
+**Who sees it:** apps show Ask and the ⌖ target only to someone who can use Ask —
+signed in to Core, Core's app tools on, Pocket AI shared with them, Ask enabled — and
+who hasn't switched it off in Core → Settings → Profile → Ask AI → *Show the Ask AI
+button* (on by default). That section also says why Ask isn't available and has
+**Enable Ask** when that's all that's missing. The launcher asks Core
+(`GET /api/v1/ask/button` → `{shown, reason}`, credentialed, answered with CORS only to
+registered app origins) on load and when the tab comes back, and remembers the last
+answer per app. Profile uses `GET/PUT /api/v1/me/ask-button`. Apps built before Core
+0.57.0 carry an older launcher that always shows Ask; updating the app fixes that.
 
 The panel is served by Core at `/ask`, using the person's Core browser session.
 A first-use Enable action establishes a revocable 30-day Pocket Ask connection.

@@ -68,10 +68,28 @@ func (s *Server) askAppOrigin(r *http.Request) string {
 	return ""
 }
 
-// handleAskButton tells an app's launcher whether this person shows the Ask AI
-// button (and the target beside it). Shown unless they hid it in Settings →
-// Profile; someone not signed in to Core gets the default. One boolean, only to
-// registered app origins.
+// askUnavailable says why Ask can't be used by this person, or "" when it can:
+// signed_out (no Core session), ask_off (Core's app tools are off), no_ai (Pocket
+// AI isn't installed or shared with them), not_enabled (they haven't enabled Ask).
+func (s *Server) askUnavailable(r *http.Request, u *store.User) string {
+	if u == nil || u.Disabled {
+		return "signed_out"
+	}
+	if !s.cfg.MCPOAuthEnabled || !s.cfg.MCPAppToolsEnabled {
+		return "ask_off"
+	}
+	if apps, err := s.store.MCPVisibleApps(r.Context(), u); err != nil || !slices.Contains(apps, "ai") {
+		return "no_ai"
+	}
+	if grant, _ := s.askGrant(r.Context(), u); grant == "" {
+		return "not_enabled"
+	}
+	return ""
+}
+
+// handleAskButton tells an app's launcher whether to show the Ask AI button (and
+// the target beside it): only to someone who can use Ask and hasn't hidden it in
+// Settings → Profile. Answered with CORS only to registered app origins.
 func (s *Server) handleAskButton(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Vary", "Origin")
@@ -79,16 +97,18 @@ func (s *Server) handleAskButton(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 	}
-	shown := true
-	if u := s.sessionUser(r); u != nil && !u.Disabled {
-		if hidden, err := s.store.AskHidden(r.Context(), u.ID); err == nil {
-			shown = !hidden
+	u := s.sessionUser(r)
+	reason := s.askUnavailable(r, u)
+	if reason == "" {
+		if hidden, err := s.store.AskHidden(r.Context(), u.ID); err != nil || hidden {
+			reason = "hidden"
 		}
 	}
-	writeJSON(w, 200, map[string]bool{"shown": shown})
+	writeJSON(w, 200, map[string]any{"shown": reason == "", "reason": reason})
 }
 
-// GET/PUT /api/v1/me/ask-button: the Profile switch.
+// GET/PUT /api/v1/me/ask-button: the Profile switch. shown = the person's choice;
+// available/reason = whether Ask can be used at all (the button stays away until it can).
 func (s *Server) handleMyAskButton(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r.Context())
 	if u == nil {
@@ -113,7 +133,8 @@ func (s *Server) handleMyAskButton(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "could not read")
 		return
 	}
-	writeJSON(w, 200, map[string]bool{"shown": !hidden})
+	reason := s.askUnavailable(r, u)
+	writeJSON(w, 200, map[string]any{"shown": !hidden, "available": reason == "", "reason": reason})
 }
 
 func (s *Server) askAuth(next http.Handler) http.Handler {

@@ -226,23 +226,52 @@ function Profile() {
   )
 }
 
-/** Shows or hides Ask AI (and the ⌖ target beside it) in the header of every Pocket app, for this person. */
+type AskButtonState = { shown: boolean; available: boolean; reason: '' | 'ask_off' | 'no_ai' | 'not_enabled' | 'signed_out' }
+
+const askWhy: Record<string, string> = {
+  ask_off: 'Ask is switched off on this server (Core’s app tools for AI are off), so the button is hidden in every app.',
+  no_ai: 'Pocket AI isn’t installed or shared with you, so the button is hidden in every app.',
+  not_enabled: 'You haven’t enabled Ask yet, so the button is hidden in every app.',
+  signed_out: 'Sign in to Core to use Ask.',
+}
+
+/** Shows or hides Ask AI (and the ⌖ target beside it) in the header of every Pocket app, for this person.
+ *  Apps show it only when Ask can be used: signed in, Pocket AI shared with you, Ask enabled. */
 function AskButtonSetting() {
   const { toast } = useToast()
-  const [shown, setShown] = useState<boolean | null>(null)
-  useEffect(() => { api.get<{ shown: boolean }>(`${V1}/me/ask-button`).then(r => setShown(r.shown)).catch(() => setShown(true)) }, [])
+  const [st, setSt] = useState<AskButtonState | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => api.get<AskButtonState>(`${V1}/me/ask-button`).then(setSt).catch(() => setSt({ shown: true, available: false, reason: 'ask_off' }))
+  useEffect(() => { load() }, [])
   const change = async (on: boolean) => {
-    setShown(on)
+    if (!st) return
+    setSt({ ...st, shown: on })
     try {
-      await api.put(`${V1}/me/ask-button`, { shown: on })
+      setSt(await api.put<AskButtonState>(`${V1}/me/ask-button`, { shown: on }))
       window.dispatchEvent(new Event('pocket-ask-refresh'))
       toast(on ? 'Ask AI button shown in apps' : 'Ask AI button hidden in apps')
-    } catch (e) { setShown(!on); toast(errMsg(e), 'err') }
+    } catch (e) { setSt({ ...st, shown: !on }); toast(errMsg(e), 'err') }
+  }
+  const enable = async () => {
+    setBusy(true)
+    try {
+      await api.post(`${V1}/ask/connect`, { approved: true })
+      await load()
+      window.dispatchEvent(new Event('pocket-ask-refresh'))
+      toast('Ask enabled')
+    } catch (e) { toast(errMsg(e), 'err') } finally { setBusy(false) }
   }
   return (
     <Section title="Ask AI" icon="sparkles">
+      {st && !st.available && (
+        <SettingRow title="Ask isn’t available to you" help={st.reason === 'not_enabled'
+          ? <>{askWhy.not_enabled} Enabling lets Ask read the Pocket apps you can open; every change needs your approval. It stays on while you use it (ends after 30 days unused) and can be disconnected in AI connections.</>
+          : askWhy[st.reason] || ''}>
+          {st.reason === 'not_enabled' && <button type="button" className="btn primary" disabled={busy} onClick={enable}>{busy ? <Spinner /> : 'Enable Ask'}</button>}
+        </SettingRow>
+      )}
       <SettingRow title="Show the Ask AI button" help="The Ask button and the target (⌖) beside it, in the header of every Pocket app. Off hides both for you, in every app; switch it back on here.">
-        {shown === null ? <Spinner /> : <Switch on={shown} label="Show the Ask AI button" onChange={change} />}
+        {st === null ? <Spinner /> : <Switch on={st.shown} disabled={!st.available} label="Show the Ask AI button" onChange={change} />}
       </SettingRow>
     </Section>
   )
