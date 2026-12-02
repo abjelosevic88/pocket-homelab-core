@@ -69,6 +69,12 @@ func TestPlanBridged(t *testing.T) {
 	if !strings.Contains(strings.Join(toStrings(app["extra_hosts"]), ","), "host.docker.internal:host-gateway") {
 		t.Errorf("extra_hosts = %v", app["extra_hosts"])
 	}
+	if got := strings.Join(toStrings(app["cap_drop"]), ","); got != "ALL" {
+		t.Errorf("cap_drop = %v", app["cap_drop"])
+	}
+	if got := strings.Join(toStrings(app["security_opt"]), ","); got != "no-new-privileges:true" {
+		t.Errorf("security_opt = %v", app["security_opt"])
+	}
 	if !strings.Contains(strings.Join(toStrings(app["volumes"]), ","), "/usr/share/zoneinfo:/usr/share/zoneinfo:ro") {
 		t.Errorf("volumes = %v", app["volumes"])
 	}
@@ -371,5 +377,32 @@ func TestDataDirsVolumesNote(t *testing.T) {
 	}
 	if len(notes) != 1 || !strings.Contains(notes[0], "onlyoffice_data, onlyoffice_logs") || !strings.Contains(notes[0], "stay as they are") {
 		t.Fatalf("notes = %q", notes)
+	}
+}
+
+// A service that asks for its own privileges keeps them; everything else loses them all.
+func TestHardenLeavesPrivilegedAlone(t *testing.T) {
+	cases := map[string]bool{
+		"image: x\n":                                    true,
+		"image: x\nuser: \"1000:1000\"\n":               true,
+		"image: x\nuser: \"0:0\"\n":                     false,
+		"image: x\nuser: root\n":                        false,
+		"image: x\ncap_add: [NET_RAW]\n":                false,
+		"image: x\nprivileged: true\n":                  false,
+		"image: x\nsecurity_opt: [label=disable]\n":     false,
+		"image: x\ncap_drop: [ALL]\ncap_add: [CHOWN]\n": false,
+	}
+	for src, want := range cases {
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
+			t.Fatal(err)
+		}
+		svc := doc.Content[0]
+		if got := harden(svc); got != want {
+			t.Errorf("%q: harden = %v, want %v", src, got, want)
+		}
+		if want && (mapGet(svc, "cap_drop") == nil || mapGet(svc, "security_opt") == nil) {
+			t.Errorf("%q: nothing added", src)
+		}
 	}
 }

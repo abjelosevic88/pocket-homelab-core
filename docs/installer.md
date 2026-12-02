@@ -94,6 +94,11 @@ containers — shown as chips before Install), the name, category, icon and web 
    - `BASE_URL` (from `INSTALLER_PUBLIC_URL`), `TZ`, `SECURE_COOKIES`, `ADMIN_*`, and Core's
      `CORE_URL` / `CORE_REGISTRATION_KEY` / `CORE_APP_URL`; `host.docker.internal:host-gateway`;
      `/usr/share/zoneinfo` mounted read-only;
+   - the app's own service hardened: `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]`
+     (Pocket images run as a non-root user and need no Linux capabilities). A service whose compose file
+     asks for something itself (`cap_add`, `privileged`, its own `cap_drop`/`security_opt`, `user: 0`,
+     like Pocket Monitoring's drive health or Pocket Network's ping) is left exactly as written; helper
+     services (guacd, Gotenberg…) too;
    - `.env` (mode 600) with the admin's email, a random `ADMIN_PASSWORD`, a one-time enrollment key for
      this app's slug (never the shared registration key; it is spent on the first registration) and a
      fresh random value for every secret-looking variable the stack reads (the samples' defaults are

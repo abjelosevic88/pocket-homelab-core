@@ -196,6 +196,7 @@ func BuildPlan(in PlanInput) (*Plan, error) {
 	if !hostNet {
 		addExtraHost(svc, "host.docker.internal", "host-gateway")
 	}
+	harden(svc)
 	if in.Zoneinfo {
 		addVolume(svc, "/usr/share/zoneinfo:/usr/share/zoneinfo:ro")
 	}
@@ -430,6 +431,37 @@ func addExtraHost(svc *yaml.Node, host, addr string) {
 		}
 	}
 	eh.Content = append(eh.Content, str(host+":"+addr))
+}
+
+// harden takes every Linux capability away from the app's own service and
+// keeps setuid binaries from handing any back (no-new-privileges), so a
+// compromised app is one more unprivileged process, not a step towards the
+// host. Pocket images run as a non-root user and need none. A service that
+// asks for something itself (cap_add, privileged, its own security_opt or
+// cap_drop, user root: Pocket Monitoring's drive health, Pocket Network's
+// ping) keeps exactly what its compose file says. It reports what it did.
+func harden(svc *yaml.Node) bool {
+	for _, k := range []string{"cap_add", "cap_drop", "security_opt", "privileged"} {
+		if mapGet(svc, k) != nil {
+			return false
+		}
+	}
+	if u := mapGet(svc, "user"); u != nil {
+		if uid, _, _ := strings.Cut(strings.TrimSpace(u.Value), ":"); uid == "0" || uid == "root" {
+			return false
+		}
+	}
+	mapSet(svc, "cap_drop", flowSeq("ALL"))
+	mapSet(svc, "security_opt", flowSeq("no-new-privileges:true"))
+	return true
+}
+
+func flowSeq(vals ...string) *yaml.Node {
+	n := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+	for _, v := range vals {
+		n.Content = append(n.Content, str(v))
+	}
+	return n
 }
 
 // envMap returns the service's environment as a mapping node, converting a
