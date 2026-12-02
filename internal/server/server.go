@@ -277,6 +277,7 @@ func (s *Server) Router() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 			r.Post("/auth/logout", s.handleLogout)
+			r.Post("/auth/logout-everywhere", s.handleLogoutEverywhere)
 			r.Get("/auth/me", s.handleMe)
 			r.Post("/auth/device/web-session", s.handleDeviceWebSession)
 			// Pocket Hub notifications: a paired device (pcd_) registers itself (push.go).
@@ -407,6 +408,7 @@ func (s *Server) Router() http.Handler {
 				r.Post("/users", s.handleCreateUser)
 				r.Put("/users/{id}", s.handleUpdateUser)
 				r.Delete("/users/{id}", s.handleDeleteUser)
+				r.Post("/users/{id}/logout-everywhere", s.handleUserLogoutEverywhere)
 
 				r.Get("/oidc/clients", s.handleListOIDCClients)
 				r.Post("/oidc/clients", s.handleCreateOIDCClient)

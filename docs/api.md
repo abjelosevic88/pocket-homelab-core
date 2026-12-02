@@ -22,9 +22,11 @@ See [MCP setup, tools and examples](mcp.md).
 |---|---|---|---|
 | GET | `/auth/status` | – | `needs_setup`, `auth_mode`, `authenticated`, `user`, `version`, `title`, `box_name` |
 | POST | `/auth/setup` · `/auth/login` · `/auth/logout` | – | `{email, password, name, box_name}` for setup |
+| POST | `/auth/logout-everywhere` | user | Ends every sign-in the caller has: bumps `auth_revision` (the apps' sessions, AI connections and every `pco_`/`pcr_` token and pending code end with it) and deletes Core's browser sessions. Paired devices and personal tokens stay. `{ok, auth_revision}` |
+| POST | `/users/{id}/logout-everywhere` | admin | The same for another person |
 | GET/PUT | `/auth/me` | anyone | the calling principal (`kind`, `user`, `app`, `device`); PUT `{name, password, current_password}` |
 | POST | `/auth/device/web-session` | device | a paired device (`pcd_`) opens a Core web session for its owner → `{cookie, session, secure, expires_at, domain, base_url}`; a native app puts the cookie in its web views so Pocket apps open signed in (no login page, no passkey in a web view). Other callers get `403` |
-| POST | `/auth/introspect` | app, admin | `{token}` → `{active, kind, scope, user, device, app}`; when an app asks about a person outside the audience of the service mirroring it, `{active: false, reason: "not_in_audience"}` |
+| POST | `/auth/introspect` | app, admin | `{token}` → `{active, kind, scope, user, device, app}`; when an app asks about a person outside the audience of the service mirroring it, `{active: false, reason: "not_in_audience"}`; a `pco_` sign-in token is active only to the app it was issued to, any other app gets `{active: false, reason: "other_app"}` |
 | GET/POST/DELETE | `/tokens`, `/tokens/{id}` | user | personal access tokens; POST returns `{token, secret}` once |
 | GET/POST/PUT/DELETE | `/users`, `/users/{id}` | admin | `{email, name, password, role, disabled}`; creating a person runs every connector set to *create accounts for new people* in the background |
 

@@ -510,7 +510,8 @@ func TestForeignOIDCTokenAudience(t *testing.T) {
 		t.Fatalf("a Pocket app accepted Jellyfin's token: %v", intro)
 	}
 
-	// A Pocket app's own sign-in token: Core API yes, credentials profile no.
+	// A Pocket app's own sign-in token: Core API reads yes, credentials
+	// profile no, and another Pocket app (notes) never accepts habits' token.
 	code, _ := e.authorize(pkceS256)
 	_, ptok := e.token(secret, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {"http://rp/cb"}, "code_verifier": {pkceVerifier}})
 	at := ptok["access_token"].(string)
@@ -518,8 +519,8 @@ func TestForeignOIDCTokenAudience(t *testing.T) {
 		t.Fatalf("profile with an app's sign-in token: %d", c)
 	}
 	e.tokenOnly("POST", "/api/v1/auth/introspect", reg.Token, map[string]string{"token": at}, &intro)
-	if intro["active"] != true {
-		t.Fatalf("Pocket app token not accepted by a Pocket app: %v", intro)
+	if intro["active"] != false || intro["reason"] != "other_app" {
+		t.Fatalf("notes accepted habits' sign-in token: %v", intro)
 	}
 }
 

@@ -33,11 +33,17 @@ type Principal struct {
 	// rights: OIDC access tokens Core handed to an app, devices not paired to
 	// manage the box, and web sessions such a device opened.
 	Limited bool `json:"limited,omitempty"`
-	// foreignOIDC: an OIDC access token Core issued to software that is not a
-	// Pocket app (a connector's or hand-made client, e.g. Jellyfin). Its only
-	// audience is /oidc/userinfo: not Core's API, not other Pocket apps.
-	foreignOIDC bool
+	// signIn: an OIDC access token (pco_) Core issued to signInApp for signing
+	// this person in. Its audience is that app alone: introspection answers
+	// active only to it, and at Core's own API it may only read. signInApp 0
+	// is a token for software that is not a Pocket app (a connector's or
+	// hand-made client, e.g. Jellyfin): /oidc/userinfo only.
+	signIn    bool
+	signInApp int64
 }
+
+// foreignOIDC is a sign-in token Core gave software that is not a Pocket app.
+func (p *Principal) foreignOIDC() bool { return p != nil && p.signIn && p.signInApp == 0 }
 
 // IsAdmin reports whether the caller may manage the box. Apps are trusted
 // for registry/event work but not for user or service management.
@@ -97,9 +103,17 @@ func (s *Server) scopeUser(r *http.Request) int64 {
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.resolve(r)
-		if err != nil || p == nil || p.foreignOIDC {
+		if err != nil || p == nil || p.foreignOIDC() {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="pocket-core"`)
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		// An app's sign-in token reads the person's own things at Core (Pocket
+		// Hub's launcher and feed) but changes nothing: an app holding someone's
+		// sign-in can't switch their links, overwrite their credentials or
+		// remove their devices.
+		if p.signIn && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			writeErr(w, http.StatusForbidden, "an app's sign-in token can only read at Pocket Core")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey, p)))
@@ -192,10 +206,14 @@ func (s *Server) resolveToken(ctx context.Context, tok, ip string) (*Principal, 
 		if err != nil || u.Disabled {
 			return nil, store.ErrNotFound
 		}
-		// An access token was issued to some app for signing in; it reaches
-		// Core as its user would, never with the user's admin rights.
-		cl, err := s.store.GetOIDCClient(ctx, t.ClientID)
-		return &Principal{Kind: "user", User: u, Scope: t.Scope, Limited: true, foreignOIDC: err != nil || cl.AppID == 0}, nil
+		// An access token was issued to one app for signing in; it reaches
+		// Core as its user would, never with the user's admin rights, and other
+		// apps never accept it (handleIntrospect).
+		var app int64
+		if cl, err := s.store.GetOIDCClient(ctx, t.ClientID); err == nil {
+			app = cl.AppID
+		}
+		return &Principal{Kind: "user", User: u, Scope: t.Scope, Limited: true, signIn: true, signInApp: app}, nil
 	default:
 		u, canManage, err := s.store.ResolveAPIToken(ctx, tok)
 		if err != nil {
@@ -472,6 +490,35 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// handleLogoutEverywhere ends every sign-in the caller has: Core's browser
+// sessions, the apps' sessions and sign-in tokens, AI connections (all tied
+// to auth_revision). Paired devices and personal tokens stay; they are
+// removed one by one on their own pages.
+func (s *Server) handleLogoutEverywhere(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r.Context())
+	if u == nil {
+		writeErr(w, http.StatusForbidden, "not a user")
+		return
+	}
+	s.setSessionCookie(w, "", -1) // before the body: headers go out with it
+	s.signOutEverywhere(w, r, u.ID)
+}
+
+// handleUserLogoutEverywhere is the admin's version for someone else.
+func (s *Server) handleUserLogoutEverywhere(w http.ResponseWriter, r *http.Request) {
+	s.signOutEverywhere(w, r, idParam(r, "id"))
+}
+
+func (s *Server) signOutEverywhere(w http.ResponseWriter, r *http.Request, userID int64) {
+	rev, err := s.store.SignOutEverywhere(r.Context(), userID)
+	if err != nil {
+		s.fail(w, err, "sign out everywhere")
+		return
+	}
+	s.log.Info("signed out everywhere", "user_id", userID, "by", principalFrom(r.Context()).Label(), "auth_revision", rev)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "auth_revision": rev})
+}
+
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, principalFrom(r.Context()))
 }
@@ -585,8 +632,15 @@ func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A sign-in token Core gave other software is not for Pocket apps.
-	if p.foreignOIDC {
+	if p.foreignOIDC() {
 		writeJSON(w, http.StatusOK, map[string]any{"active": false, "reason": "foreign_client"})
+		return
+	}
+	// A Pocket app's sign-in token is for that app only: Podcasts can't replay
+	// the token someone signed into Podcasts with against Money.
+	if p.signIn && caller.App != nil && caller.App.ID != p.signInApp {
+		s.log.Warn("introspect: refused another app's sign-in token", "caller", caller.App.Slug, "token_app_id", p.signInApp)
+		writeJSON(w, http.StatusOK, map[string]any{"active": false, "reason": "other_app"})
 		return
 	}
 	// An app only accepts people its service's audience includes.

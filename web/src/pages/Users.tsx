@@ -16,6 +16,7 @@ export default function Users() {
   const [edit, setEdit] = useState<Partial<User> & { password?: string } | null>(null)
   const [del, setDel] = useState<User | null>(null)
   const [creds, setCreds] = useState<User | null>(null)
+  const [out, setOut] = useState<Partial<User> | null>(null)
   // ?add=1 (the sidebar's New menu and the palette) opens the form
   const [sp, setSp] = useSearchParams()
   useEffect(() => { if (sp.get('add')) { setEdit({ role: 'member' }); sp.delete('add'); setSp(sp, { replace: true }) } }, [sp, setSp])
@@ -49,8 +50,9 @@ export default function Users() {
             <Field label="Role"><Select ariaLabel="Role" value={edit.role || 'member'} onChange={v => setEdit(x => ({ ...x, role: v as User['role'] }))} disabled={edit.id === me?.id} options={[{ value: 'member', label: 'Member', hint: 'own devices and logins' }, { value: 'admin', label: 'Admin', hint: 'manages the box' }]} /></Field>
             {edit.id && edit.id !== me?.id && <Field label="Disabled"><Select ariaLabel="Disabled" value={edit.disabled ? '1' : '0'} onChange={v => setEdit(x => ({ ...x, disabled: v === '1' }))} options={[{ value: '0', label: 'No', hint: 'can sign in' }, { value: '1', label: 'Yes', hint: 'every token revoked' }]} /></Field>}
           </div>
-          <div className="form-actions"><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary">Save</button></div>
+          <div className="form-actions">{edit.id && edit.id !== me?.id && <button type="button" className="btn danger" style={{ marginRight: 'auto' }} onClick={() => setOut(edit)}>Sign out everywhere</button>}<button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary">Save</button></div>
         </form></Modal>}
+      {out && <Confirm title="Sign out everywhere" message={<>End every sign-in <b>{out.name || out.email}</b> has: Core in all browsers, every Pocket app and AI connections. Paired devices and personal tokens stay.</>} onConfirm={async () => { await api.post(`${V1}/users/${out.id}/logout-everywhere`); setOut(null); setEdit(null); toast('Signed out everywhere') }} onCancel={() => setOut(null)} confirmLabel="Sign out everywhere" />}
       {creds && <CredentialsModal user={creds} onClose={() => setCreds(null)} />}
       {del && <Confirm title="Delete user" message={<>Delete <b>{del.name || del.email}</b>, their devices and tokens?</>} onConfirm={async () => { await api.del(`${V1}/users/${del.id}`); setDel(null); reload() }} onCancel={() => setDel(null)} />}
     </>
