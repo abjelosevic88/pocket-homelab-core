@@ -25,6 +25,8 @@ The acting app lists what it needs under `uses`; the target lists what it allows
            { "scope": "transactions:write", "name": "Book transactions", "description": "…" }]
 ```
 
+An offer may carry `"admin": true`: only people who are admins of Core get a token for it, and it is not listed among a member's own links. `homelab:admin-read` is always admin-only, and Core itself is a target for it (`"app": "core"`): see [server-wide reads for admins](homelab.md).
+
 Scopes match `^[a-z0-9][a-z0-9_.:-]{0,60}$`. Core makes one **link** per (app, target, scope). Initial enrollment approves its declared links. Newly requested scopes on later manifest updates start **off** until an admin approves them. Removing a declaration hides the link but preserves approvals and opt-outs for a later re-addition.
 
 ## Every app
@@ -68,6 +70,7 @@ A link issues tokens for a person only when all of these hold (the first that fa
 | `not_in_audience` | the person may not use one of the two apps (service audience) |
 | `off_admin` | the admin switched the link off for the box (**Links** page) |
 | `off_person` | the person switched it off for themselves (**Settings → Apps acting for me**) |
+| `admin_only` | the scope is only for admins of Core (an offer with `"admin": true`, and always `homelab:admin-read`); see [server-wide reads](homelab.md) |
 | `unknown_user` | no active Core person has that email |
 
 ## Acting app

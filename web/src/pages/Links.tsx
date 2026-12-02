@@ -172,7 +172,7 @@ function PairBox({ g, side, apps, onOpen, flip }: { g: LinkGroup; side: Side; ap
       </button>
       {g.links.map(l => (
         <div key={l.id} className={`lk-perm${l.enabled ? '' : ' off'}`}>
-          <span className="grow" title={l.scope_description || l.scope}>{isService(g.target) ? 'Use each person’s account' : scopeLabel(l)}</span>
+          <span className="grow" title={l.scope_description || l.scope}>{isService(g.target) ? 'Use each person’s account' : scopeLabel(l)}{l.admin_only && <span className="lk-tag" title="Only people who are admins of this box get it">admins only</span>}</span>
           <Switch size="sm" on={l.enabled} onChange={on => flip(l, on)} title={l.enabled ? 'On for the box: each person can still switch it off' : 'Off for everyone'} />
         </div>))}
     </div>

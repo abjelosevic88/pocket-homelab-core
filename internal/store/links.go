@@ -379,6 +379,9 @@ func (s *Store) CreateLinkToken(ctx context.Context, t *LinkToken, ttl time.Dura
 	t.ExpiresAt = Stamp(time.Now().Add(ttl))
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO link_tokens (token_hash, app_id, target_slug, user_id, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		crypto.Hash(plain), t.AppID, t.TargetSlug, t.UserID, t.Scope, t.ExpiresAt)
+	if err == nil {
+		bumpUsage(ctx, s.DB, t.TargetSlug, "link_calls", 0)
+	}
 	return plain, err
 }
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // InsertEventDeliveries commits the event and all its delivery work together.
@@ -44,6 +45,9 @@ func (s *Store) InsertEventDeliveries(ctx context.Context, e *Event, hooks []int
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO events (id, topic, source, subject, payload, created_at, publish_key) VALUES (?, ?, ?, ?, ?, ?, ?)`, e.ID, e.Topic, e.Source, e.Subject, string(e.Payload), e.CreatedAt, e.PublishKey); err != nil {
 		return err
+	}
+	if src := e.Source; src != "" && src != "core" && !strings.ContainsAny(src, "@:") {
+		bumpUsage(ctx, tx, src, "events_published", 0)
 	}
 	if e.PublishKey != "" {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO event_receipts(source,publish_key,request_hash,event_id,created_at) VALUES(?,?,?,?,?)`, e.Source, e.PublishKey, hash, e.ID, e.CreatedAt); err != nil {

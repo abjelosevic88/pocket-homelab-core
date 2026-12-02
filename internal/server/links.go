@@ -29,7 +29,25 @@ type Offer struct {
 	Scope       string `json:"scope"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+	Admin       bool   `json:"admin,omitempty"` // only for people who are admins of Core
 }
+
+// scopeHomelab is the server-wide read for admins (docs/homelab.md). The name
+// is reserved: it is admin-only whatever the offering app's manifest says.
+const scopeHomelab = coreSDK.ScopeHomelab
+
+// coreTarget is Core itself as a link target: it is not a registered app, it
+// offers only the admin's server-wide read, and it is read through its own
+// route (/api/v1/homelab) with the app's token, never with a pcx_ token.
+const coreTarget = "core"
+
+var coreOffers = map[string]Offer{
+	scopeHomelab: {Scope: scopeHomelab, Admin: true, Name: "Read this box's deployments and use (admins only)",
+		Description: "Which version of each app ran from when, and per day how many sign-ins, different people, calls from other apps and events each app had. Counts only, for admins of this box; no person's data."},
+}
+
+// adminOnly reports whether a scope may be used only for an admin.
+func adminOnly(o Offer) bool { return o.Admin || o.Scope == scopeHomelab }
 
 // Use is what an app needs in another app.
 type Use struct {
@@ -47,6 +65,7 @@ const (
 	linkNotOffered    = "not_offered"     // the target does not offer the scope
 	linkNotInAudience = "not_in_audience" // the person may not use one of the two apps
 	linkNotDeclared   = "not_declared"    // the acting app never asked for it
+	linkAdminOnly     = "admin_only"      // only an admin of Core may have it
 )
 
 // capabilityOffers are the SDK's own words for the pocket:* scopes, for a rule
@@ -68,6 +87,7 @@ var linkStateText = map[string]string{
 	linkNotOffered:    "the target app does not offer this",
 	linkNotInAudience: "the person does not have access to both apps",
 	linkNotDeclared:   "the app did not ask for this in its manifest",
+	linkAdminOnly:     "only for admins of this box",
 }
 
 // appOffers reads the offers from an app's stored manifest.
@@ -129,15 +149,32 @@ func (s *Server) linkState(ctx context.Context, l *store.AppLink, u *store.User)
 	if _, ok := serviceType(l.TargetSlug); ok {
 		return s.serviceLinkState(ctx, l, u)
 	}
-	target, err := s.store.GetAppBySlug(ctx, l.TargetSlug)
-	if err != nil {
-		return linkNoTarget
+	var offer Offer
+	if l.TargetSlug == coreTarget {
+		o, ok := coreOffers[l.Scope]
+		if !ok {
+			return linkNotOffered
+		}
+		offer = o
+		if u != nil && !s.appAdmits(ctx, l.AppID, u) {
+			return linkNotInAudience
+		}
+	} else {
+		target, err := s.store.GetAppBySlug(ctx, l.TargetSlug)
+		if err != nil {
+			return linkNoTarget
+		}
+		o, ok := appOffers(target)[l.Scope]
+		if !ok {
+			return linkNotOffered
+		}
+		offer = o
+		if u != nil && (!s.appAdmits(ctx, l.AppID, u) || !s.appAdmits(ctx, target.ID, u)) {
+			return linkNotInAudience
+		}
 	}
-	if _, ok := appOffers(target)[l.Scope]; !ok {
-		return linkNotOffered
-	}
-	if u != nil && (!s.appAdmits(ctx, l.AppID, u) || !s.appAdmits(ctx, target.ID, u)) {
-		return linkNotInAudience
+	if u != nil && adminOnly(offer) && !u.IsAdmin() {
+		return linkAdminOnly
 	}
 	if !l.Enabled {
 		return linkOffAdmin
@@ -204,6 +241,10 @@ func (s *Server) handleLinkToken(w http.ResponseWriter, r *http.Request) {
 	}
 	if target == "" || len(scopes) == 0 {
 		writeErr(w, http.StatusBadRequest, "app and scope required")
+		return
+	}
+	if target == coreTarget {
+		writeErr(w, http.StatusBadRequest, "Pocket Core is read through /api/v1/homelab with the app's own token")
 		return
 	}
 	u, err := s.linkPerson(ctx, in.User)
@@ -368,6 +409,9 @@ func (s *Server) linkView(ctx context.Context, l *store.AppLink, u *store.User) 
 		"uses": l.Uses, "last_used_at": l.LastUsedAt, "opt_outs": l.OptOuts, "target_registered": false, "offered": false, "rule_id": l.RuleID}
 	if typ, ok := serviceType(l.TargetSlug); ok {
 		s.serviceLinkView(ctx, v, typ, u)
+	} else if o, ok := coreOffers[l.Scope]; ok && l.TargetSlug == coreTarget {
+		v["target_name"], v["target_registered"], v["offered"] = "Pocket Core", true, true
+		v["scope_name"], v["scope_description"], v["admin_only"] = o.Name, o.Description, true
 	} else if target, err := s.store.GetAppBySlug(ctx, l.TargetSlug); err == nil {
 		v["target_name"], v["target_registered"] = target.Name, true
 		if o, ok := appOffers(target)[l.Scope]; ok {
@@ -376,6 +420,7 @@ func (s *Server) linkView(ctx context.Context, l *store.AppLink, u *store.User) 
 				v["scope_name"] = o.Name
 			}
 			v["scope_description"] = o.Description
+			v["admin_only"] = adminOnly(o)
 		}
 	}
 	st := s.linkState(ctx, l, u)
@@ -561,7 +606,7 @@ func (s *Server) handleMyLinks(w http.ResponseWriter, r *http.Request) {
 	for i := range links {
 		v := s.linkView(r.Context(), &links[i], u)
 		switch v["state"] {
-		case linkNoTarget, linkNotOffered, linkNotInAudience:
+		case linkNoTarget, linkNotOffered, linkNotInAudience, linkAdminOnly:
 			continue // nothing the person could switch
 		}
 		v["on_for_me"] = !s.store.LinkOptedOut(r.Context(), links[i].ID, u.ID)

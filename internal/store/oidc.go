@@ -192,6 +192,9 @@ func (s *Store) CreateOIDCToken(ctx context.Context, t *OIDCToken, ttl time.Dura
 	t.ExpiresAt = Stamp(time.Now().Add(ttl))
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO oidc_tokens (token_hash, kind, client_id, user_id, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		crypto.Hash(plain), t.Kind, t.ClientID, t.UserID, t.Scope, t.ExpiresAt)
+	if err == nil && t.Kind == "access" && strings.HasPrefix(t.ClientID, "pocket-") {
+		bumpUsage(ctx, s.DB, strings.TrimPrefix(t.ClientID, "pocket-"), "sessions", t.UserID)
+	}
 	return plain, err
 }
 
