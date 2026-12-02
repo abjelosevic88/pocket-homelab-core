@@ -38,12 +38,82 @@ func (s *Server) askRoutes(r chi.Router) {
 		w.Write(askHTML)
 	})
 	r.Route("/api/v1/ask", func(r chi.Router) {
-		r.Use(s.askAuth)
-		r.Get("/status", s.handleAskStatus)
-		r.Post("/connect", s.handleAskConnect)
-		r.HandleFunc("/threads", s.handleAskProxy)
-		r.HandleFunc("/threads/*", s.handleAskProxy)
+		// Read by every app's launcher on load (credentialed, cross-origin): whether to show Ask at all.
+		r.Get("/button", s.handleAskButton)
+		r.Group(func(r chi.Router) {
+			r.Use(s.askAuth)
+			r.Get("/status", s.handleAskStatus)
+			r.Post("/connect", s.handleAskConnect)
+			r.HandleFunc("/threads", s.handleAskProxy)
+			r.HandleFunc("/threads/*", s.handleAskProxy)
+		})
 	})
+}
+
+// askAppOrigin is the request's Origin when it is a registered app's public address (or Core's own).
+func (s *Server) askAppOrigin(r *http.Request) string {
+	origin := r.Header.Get("Origin")
+	if origin == "" || len(r.Header.Values("Origin")) != 1 {
+		return ""
+	}
+	if s.mcpConnectionOrigin(r) {
+		return origin
+	}
+	apps, _ := s.store.ListApps(r.Context())
+	for _, app := range apps {
+		if u, e := url.Parse(app.EffectivePublicURL()); e == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.Scheme+"://"+u.Host == origin {
+			return origin
+		}
+	}
+	return ""
+}
+
+// handleAskButton tells an app's launcher whether this person shows the Ask AI
+// button (and the target beside it). Shown unless they hid it in Settings →
+// Profile; someone not signed in to Core gets the default. One boolean, only to
+// registered app origins.
+func (s *Server) handleAskButton(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Origin")
+	if origin := s.askAppOrigin(r); origin != "" {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+	}
+	shown := true
+	if u := s.sessionUser(r); u != nil && !u.Disabled {
+		if hidden, err := s.store.AskHidden(r.Context(), u.ID); err == nil {
+			shown = !hidden
+		}
+	}
+	writeJSON(w, 200, map[string]bool{"shown": shown})
+}
+
+// GET/PUT /api/v1/me/ask-button: the Profile switch.
+func (s *Server) handleMyAskButton(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r.Context())
+	if u == nil {
+		writeErr(w, http.StatusForbidden, "not a user")
+		return
+	}
+	if r.Method == http.MethodPut {
+		var in struct {
+			Shown *bool `json:"shown"`
+		}
+		if err := decode(r, &in); err != nil || in.Shown == nil {
+			writeErr(w, http.StatusBadRequest, "send {\"shown\": true|false}")
+			return
+		}
+		if err := s.store.SetAskHidden(r.Context(), u.ID, !*in.Shown); err != nil {
+			writeErr(w, 500, "could not save")
+			return
+		}
+	}
+	hidden, err := s.store.AskHidden(r.Context(), u.ID)
+	if err != nil {
+		writeErr(w, 500, "could not read")
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"shown": !hidden})
 }
 
 func (s *Server) askAuth(next http.Handler) http.Handler {

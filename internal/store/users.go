@@ -307,3 +307,24 @@ func (s *Store) ResolveAPIToken(ctx context.Context, token string) (*User, bool,
 func (s *Store) GetUserBySubject(ctx context.Context, subject string) (*User, error) {
 	return scanUser(s.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE subject = ?`, subject))
 }
+
+// AskHidden reports whether the person chose to hide the Ask AI button in apps.
+func (s *Store) AskHidden(ctx context.Context, userID int64) (bool, error) {
+	var hidden int
+	err := s.DB.QueryRowContext(ctx, `SELECT ask_hidden FROM user_prefs WHERE user_id = ?`, userID).Scan(&hidden)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return hidden == 1, err
+}
+
+// SetAskHidden shows (false) or hides (true) the Ask AI button in every app for the person.
+func (s *Store) SetAskHidden(ctx context.Context, userID int64, hidden bool) error {
+	v := 0
+	if hidden {
+		v = 1
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO user_prefs (user_id, ask_hidden, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET ask_hidden = excluded.ask_hidden, updated_at = excluded.updated_at`, userID, v, Now())
+	return err
+}

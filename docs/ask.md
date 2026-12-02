@@ -10,6 +10,13 @@ agent uses Core tools to fetch current data and resolves ambiguous items before
 changing them. The source remains pinned while a conversation is open. **Use
 current item** starts a separate conversation after navigating elsewhere.
 
+**Hide it:** Core → Settings → Profile → Ask AI → *Show the Ask AI button* (on by
+default). Off removes Ask and the ⌖ target from every app's header for that person.
+The launcher asks Core (`GET /api/v1/ask/button`, credentialed, answered with CORS only
+to registered app origins) on load and when the tab comes back, and remembers the last
+answer per app so a hidden button doesn't flash in. Profile uses
+`GET/PUT /api/v1/me/ask-button`.
+
 The panel is served by Core at `/ask`, using the person's Core browser session.
 A first-use Enable action establishes a revocable 30-day Pocket Ask connection.
 Core must enable `MCP_OAUTH_ENABLED` and `MCP_APP_TOOLS_ENABLED`, and Pocket AI must
