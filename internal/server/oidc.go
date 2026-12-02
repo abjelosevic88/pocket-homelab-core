@@ -18,7 +18,10 @@ const (
 	codeTTL    = 5 * time.Minute
 	idTokenTTL = time.Hour
 	accessTTL  = time.Hour
-	refreshTTL = 30 * 24 * time.Hour
+	// refreshTTL is sliding: each refresh rotates the token and starts a new
+	// window. Pocket apps sign in once and keep their own session; only Pocket
+	// Hub refreshes (and asks the person to sign in again when refused).
+	refreshTTL = 14 * 24 * time.Hour
 )
 
 func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +110,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		oidcRedirectErr(w, r, redirect, state, "access_denied", "this app is not shared with you")
 		return
 	}
-	code := &store.OIDCCode{ClientID: cl.ClientID, UserID: u.ID, RedirectURI: redirect, Scope: scope, Nonce: q.Get("nonce"), CodeChallenge: challenge}
+	code := &store.OIDCCode{ClientID: cl.ClientID, UserID: u.ID, RedirectURI: redirect, Scope: scope, Nonce: q.Get("nonce"), CodeChallenge: challenge, AuthRevision: u.AuthRevision}
 	if err := s.store.CreateOIDCCode(r.Context(), code, codeTTL); err != nil {
 		oidcRedirectErr(w, r, redirect, state, "server_error", err.Error())
 		return
@@ -159,7 +162,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var userID int64
+	var userID, revision int64
 	var scope, nonce string
 	switch r.PostFormValue("grant_type") {
 	case "authorization_code":
@@ -176,7 +179,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			tokenErr(w, 400, "invalid_grant", "PKCE verification failed")
 			return
 		}
-		userID, scope, nonce = c.UserID, c.Scope, c.Nonce
+		userID, scope, nonce, revision = c.UserID, c.Scope, c.Nonce, c.AuthRevision
 	case "refresh_token":
 		rt := r.PostFormValue("refresh_token")
 		t, err := s.store.ConsumeOIDCRefresh(ctx, rt, cl.ClientID)
@@ -184,7 +187,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			tokenErr(w, 400, "invalid_grant", "refresh token invalid")
 			return
 		}
-		userID, scope = t.UserID, t.Scope
+		userID, scope, revision = t.UserID, t.Scope, t.AuthRevision
 	default:
 		tokenErr(w, 400, "unsupported_grant_type", "use authorization_code or refresh_token")
 		return
@@ -194,11 +197,15 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		tokenErr(w, 400, "invalid_grant", "user gone")
 		return
 	}
+	if revision != u.AuthRevision { // signed out everywhere, new password or role since
+		tokenErr(w, 400, "invalid_grant", "signed out since; sign in again")
+		return
+	}
 	if !s.clientAdmits(ctx, cl, u) { // the audience may have changed since the code or refresh token was issued
 		tokenErr(w, 400, "invalid_grant", "this app is not shared with you")
 		return
 	}
-	access, err := s.store.CreateOIDCToken(ctx, &store.OIDCToken{Kind: "access", ClientID: cl.ClientID, UserID: u.ID, Scope: scope}, accessTTL)
+	access, err := s.store.CreateOIDCToken(ctx, &store.OIDCToken{Kind: "access", ClientID: cl.ClientID, UserID: u.ID, Scope: scope, AuthRevision: u.AuthRevision}, accessTTL)
 	if err != nil {
 		tokenErr(w, 500, "server_error", err.Error())
 		return
@@ -211,7 +218,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": int(accessTTL.Seconds()), "id_token": idTok, "scope": scope}
 	// Refresh tokens are always issued: one box, one household, and the apps
 	// that log in here expect them regardless of offline_access.
-	if rt, err := s.store.CreateOIDCToken(ctx, &store.OIDCToken{Kind: "refresh", ClientID: cl.ClientID, UserID: u.ID, Scope: scope}, refreshTTL); err == nil {
+	if rt, err := s.store.CreateOIDCToken(ctx, &store.OIDCToken{Kind: "refresh", ClientID: cl.ClientID, UserID: u.ID, Scope: scope, AuthRevision: u.AuthRevision}, refreshTTL); err == nil {
 		out["refresh_token"] = rt
 	}
 	w.Header().Set("Cache-Control", "no-store")

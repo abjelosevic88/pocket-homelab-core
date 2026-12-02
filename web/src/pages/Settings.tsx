@@ -220,7 +220,26 @@ function Profile() {
           <Segmented size="sm" value={themeMode} onChange={(m: ThemeMode) => setThemeMode(m)} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
         </SettingRow>
       </Section>
+      <SignOutEverywhere />
     </div>
+  )
+}
+
+function SignOutEverywhere() {
+  const { setUser } = useApp()
+  const navigate = useNavigate()
+  const [ask, setAsk] = useState(false)
+  const go = async () => {
+    setAsk(false)
+    await api.post(`${V1}/auth/logout-everywhere`).catch(() => {})
+    setUser(null)
+    navigate('/login')
+  }
+  return (
+    <Section title="Sign out everywhere" icon="log-out" sub="Ends every sign-in you have: Core in all browsers, every Pocket app and AI connections. Use it after losing a phone or signing in somewhere you shouldn't have. Paired devices and personal tokens stay; remove those under Devices and Tokens."
+      actions={<button type="button" className="btn sm danger" onClick={() => setAsk(true)}>Sign out everywhere</button>}>
+      {ask && <Confirm title="Sign out everywhere" message="You will be signed out here too, and every app asks you to sign in again." onConfirm={go} onCancel={() => setAsk(false)} confirmLabel="Sign out everywhere" />}
+    </Section>
   )
 }
 
