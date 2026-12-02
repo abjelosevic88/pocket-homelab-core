@@ -57,7 +57,7 @@ jobs:
           python3 scripts/gen-docs.py --refresh $( [ -f apps.json ] && echo --catalog apps.json )
           git add docs README.md
           if git diff --cached --quiet; then exit 0; fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          git -c user.name='Aleksandar Bjelosevic' -c user.email='abjelosevic88@gmail.com' \
             commit -q -m "The app tables in the docs follow the app catalog"
           git pull -q --rebase origin main
           git push -q origin HEAD:main
