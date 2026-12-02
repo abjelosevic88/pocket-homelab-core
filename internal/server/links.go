@@ -59,13 +59,14 @@ type Use struct {
 // Link states, worst first; "on" is the only one that issues tokens.
 const (
 	linkOn            = "on"
-	linkOffAdmin      = "off_admin"       // the admin switched it off for the box
-	linkOffPerson     = "off_person"      // the person switched it off for themselves
-	linkNoTarget      = "target_missing"  // the target app is not registered
-	linkNotOffered    = "not_offered"     // the target does not offer the scope
-	linkNotInAudience = "not_in_audience" // the person may not use one of the two apps
-	linkNotDeclared   = "not_declared"    // the acting app never asked for it
-	linkAdminOnly     = "admin_only"      // only an admin of Core may have it
+	linkOffAdmin      = "off_admin"          // the admin switched it off for the box
+	linkOffPerson     = "off_person"         // the person switched it off for themselves
+	linkNoTarget      = "target_missing"     // the target app is not registered
+	linkNotOffered    = "not_offered"        // the target does not offer the scope
+	linkNotInAudience = "not_in_audience"    // the person may not use one of the two apps
+	linkNotDeclared   = "not_declared"       // the acting app never asked for it
+	linkAdminOnly     = "admin_only"         // only an admin of Core may have it
+	linkNeedsConfirm  = "needs_confirmation" // a confirmed scope with no open admin grant (link_grants.go)
 )
 
 // capabilityOffers are the SDK's own words for the pocket:* scopes, for a rule
@@ -88,6 +89,7 @@ var linkStateText = map[string]string{
 	linkNotInAudience: "the person does not have access to both apps",
 	linkNotDeclared:   "the app did not ask for this in its manifest",
 	linkAdminOnly:     "only for admins of this box",
+	linkNeedsConfirm:  "needs an admin to confirm this run in Pocket Core (Links → Bulk export and import)",
 }
 
 // appOffers reads the offers from an app's stored manifest.
@@ -182,6 +184,9 @@ func (s *Server) linkState(ctx context.Context, l *store.AppLink, u *store.User)
 	if u != nil && s.store.LinkOptedOut(ctx, l.ID, u.ID) {
 		return linkOffPerson
 	}
+	if u != nil && confirmedScopes[l.Scope] && !s.store.HasLinkGrant(ctx, l.AppID, u.ID, l.Scope) {
+		return linkNeedsConfirm
+	}
 	return linkOn
 }
 
@@ -261,7 +266,12 @@ func (s *Server) handleLinkToken(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, l.ID)
 		}
 		if state != linkOn {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": target + " " + sc + ": " + linkStateText[state], "reason": state, "scope": sc})
+			out := map[string]any{"error": target + " " + sc + ": " + linkStateText[state], "reason": state, "scope": sc}
+			if state == linkNeedsConfirm {
+				out["confirm_url"] = s.grantConfirmURL(caller.App.Slug, u.Email)
+				s.log.Info("link refused: no admin grant", "app", caller.App.Slug, "target", target, "user", u.Email, "scope", sc)
+			}
+			writeJSON(w, http.StatusForbidden, out)
 			return
 		}
 	}

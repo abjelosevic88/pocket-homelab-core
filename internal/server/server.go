@@ -421,6 +421,9 @@ func (s *Server) Router() http.Handler {
 				r.Put("/links/{id}", s.handleUpdateLink)
 				r.Get("/link-rules", s.handleListLinkRules)
 				r.Put("/link-rules/{id}", s.handleUpdateLinkRule)
+				r.Get("/link-grants", s.handleListLinkGrants)
+				r.Post("/link-grants", s.handleCreateLinkGrant)
+				r.Delete("/link-grants/{id}", s.handleDeleteLinkGrant)
 
 				r.Get("/connectors", s.handleListConnectors)
 				r.Get("/services/{id}/connector", s.handleGetConnector)

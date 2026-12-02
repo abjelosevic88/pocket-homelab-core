@@ -72,6 +72,16 @@ A link issues tokens for a person only when all of these hold (the first that fa
 | `off_person` | the person switched it off for themselves (**Settings → Apps acting for me**) |
 | `admin_only` | the scope is only for admins of Core (an offer with `"admin": true`, and always `homelab:admin-read`); see [server-wide reads](homelab.md) |
 | `unknown_user` | no active Core person has that email |
+| `needs_confirmation` | a confirmed scope (`move:export`, `move:import`) with no open admin grant for this acting app and person; the token refusal carries `confirm_url` (see below) |
+
+### Bulk export and import need an admin's grant
+
+`move:export` and `move:import` open an app's whole export or import, in every app that offers them, so one compromised holder (Pocket Move, or any app that declares them) would otherwise reach everyone's data at once. Core issues them only while an **admin's grant** is open for that acting app, that person and that scope, on top of every check above:
+
+- **A run window** (an hour by default, at most 7 days): Pocket Move asks for a run, the admin confirms it in **Links → Bulk export and import**, Move runs. The refusal's `confirm_url` (`<core>/links?confirm=<app>&user=<email>`) opens that form filled in.
+- **Standing** (until the admin ends it): an app that reads every night, such as Pocket Insights.
+
+A grant opens nothing a link switch keeps closed, and ending it stops the next token at once (tokens already issued live out their five minutes). An app that reads every night should treat `needs_confirmation` as "hidden for now", not as the person withdrawing consent: it is not a switch-off, so it must not delete what it already holds.
 
 ## Acting app
 
@@ -103,6 +113,7 @@ Core checks the links again at every introspection, and `ActAs` asks Core for a 
 | GET | `/links/status?user=&app=&scope=` | app | the caller's links for that person: `[{app, scope, state, on, detail}]`. With `scope=` only that scope, and each row carries `target`: `{name, icon, url, public_url, version, category, search?, day?, widget?, capture?}` (the target's own words from its manifest; SDK `Capable`) |
 | GET | `/links` · PUT `/links/{id}` | admin | every link with names, state, `uses`, `last_used_at`, `opt_outs`, `rule_id` / `{enabled}` |
 | GET | `/link-rules` · PUT `/link-rules/{id}` | admin | the "every app" rules: `{id, app_slug, app_name, scope, scope_name, scope_description, reason, enabled, links, links_on}` / `{enabled}` (sets the rule and every link it made) |
+| GET | `/link-grants` · POST `/link-grants` · DELETE `/link-grants/{id}` | admin | open grants for confirmed scopes: `{grants: [{id, app, app_name, user_email, user_name, scope, expires_at, granted_by, created_at}], scopes}` / `{app, user, scopes, minutes \| standing}` (answers the list) / end one |
 | GET | `/me/links` · PUT `/me/links/{id}` | person | links that can act for the caller, with `on_for_me` / `{enabled}` (their own switch) |
 
 Changing the box-wide switch publishes `core.link.changed` (a rule's switch with `target: "*"`).

@@ -130,6 +130,16 @@ func mustLoad() (*config.Config, *slog.Logger, *store.Store) {
 		os.Exit(1)
 	}
 	log := newLogger(cfg)
+	// A box that already has a database has credentials sealed with its key:
+	// a missing key (SECRET_PATH pointing at the wrong place, a mount gone)
+	// must stop Core rather than make a new key that opens none of them.
+	if _, kerr := os.Stat(cfg.SecretPath); errors.Is(kerr, os.ErrNotExist) {
+		if _, derr := os.Stat(cfg.DBPath); derr == nil && os.Getenv("SECRET_KEY_NEW") != "1" {
+			log.Error("secret key missing: the database exists, so a new key would open none of its stored credentials; put the key back (check SECRET_PATH) or set SECRET_KEY_NEW=1 to start over",
+				"path", cfg.SecretPath, "db", cfg.DBPath)
+			os.Exit(1)
+		}
+	}
 	box, err := crypto.LoadBox(cfg.SecretPath)
 	if err != nil {
 		log.Error("secret key", "path", cfg.SecretPath, "err", err)

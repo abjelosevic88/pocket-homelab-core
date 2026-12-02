@@ -125,7 +125,7 @@ Inside the container: `docker exec pocket-core pocket-core pair`. `connector` ta
 
 ## What to back up
 
-`DATA_DIR` as a whole: the database, `secret.key` (without it stored credentials cannot be decrypted) and `backups/`. `GET /api/v1/backup` or `pocket-core backup` produce a consistent copy of the database while it runs.
+`DATA_DIR` as a whole (the database and `backups/`) and `secret.key` (without it stored credentials cannot be decrypted), but not in the same archive or repository: whoever has both can read every stored credential. With `SECRET_PATH` outside `DATA_DIR` (a read-only mount works: Core only reads an existing key), a backup of `DATA_DIR` holds no key. If the key is missing while the database exists, Core refuses to start instead of making a new key that would open none of the stored credentials; `SECRET_KEY_NEW=1` starts over on purpose. `GET /api/v1/backup` or `pocket-core backup` produce a consistent copy of the database while it runs.
 
 ## Services a box sets up (`SERVICES_FILE`)
 

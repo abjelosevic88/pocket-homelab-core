@@ -8,6 +8,7 @@ import { bundledIcon } from '../lib/icons'
 import { Card, Collapse, Confirm, Empty, Loading, Modal, PageHeader, Segmented, Switch, useAsync, useToast } from '../components/ui'
 import { appOffers, directCount, groupLinks, isService, pairState, scopeLabel, writes, type LinkGroup } from '../components/linkModel'
 import { KeyLine } from '../components/ConnectorPanel'
+import { BulkGrants } from '../components/BulkGrants'
 
 const stateBadge = (l: AppLink) => {
   switch (l.state) {
@@ -310,6 +311,7 @@ export default function Links() {
             <div className="lk-rules-h"><b>In every app that offers it</b><span className="muted small">One switch for all apps, and for apps you install later. Each app keeps its own switch in the cards below.</span></div>
             {(rules || []).map(r => <RuleRow key={r.id} r={r} apps={apps || []} flip={flipRule} />)}
           </div>)}
+        {filter === 'all' && !needle && <BulkGrants links={data || []} apps={apps || []} />}
         <div className="toolbar lk-toolbar">
           <Segmented size="sm" value={side} onChange={setSide} options={SIDES} />
           <div className="search"><Icon name="search" size={15} /><input placeholder="Find an app, service or permission…" value={q} onChange={e => { setQ(e.target.value); setClosedSet(new Set()) }} /></div>
