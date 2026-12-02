@@ -353,6 +353,15 @@
    "on_box": true
   },
   {
+   "slug": "insights",
+   "name": "Pocket Insights",
+   "description": "Self-hosted cross-app analysis for the Pocket apps: reads Garage and Money through Pocket Core links…",
+   "category": "other",
+   "page": "",
+   "in_catalog": true,
+   "on_box": false
+  },
+  {
    "slug": "inventory",
    "name": "Pocket Inventory",
    "description": "A home inventory for the household: what you own, how many, where it is and whose it is.",
