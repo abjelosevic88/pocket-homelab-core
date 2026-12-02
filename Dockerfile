@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # setups without a host binary: docker CLI + compose, the Docker socket
 # mounted in (see deploy/install.sh).
 FROM alpine:3.21 AS installer
-RUN apk add --no-cache ca-certificates tzdata docker-cli docker-cli-compose
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata docker-cli docker-cli-compose
 COPY --from=build /out/pocket-core /usr/local/bin/pocket-core
 ENV HOME=/tmp
 LABEL org.opencontainers.image.title="Pocket Core installer" \
@@ -35,7 +35,7 @@ ENTRYPOINT ["pocket-core", "installer"]
 
 # ---------- 4. runtime (default) ----------
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata curl \
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata curl \
  && addgroup -g 1000 app && adduser -u 1000 -G app -D -h /data app
 COPY --from=build /out/pocket-core /usr/local/bin/pocket-core
 ENV DATA_DIR=/data PORT=8080 HOST=0.0.0.0
