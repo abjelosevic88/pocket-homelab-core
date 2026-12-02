@@ -31,7 +31,7 @@ See [MCP setup, tools and examples](mcp.md).
 ## Registry
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| POST | `/apps/register` | registration key or app token | the [manifest](manifest.md) |
+| POST | `/apps/register` | enrollment key, registration key or app token | the [manifest](manifest.md); keys never take over an enrolled slug (`409`), see [spec](spec.md) §2 |
 | GET | `/apps` | admin, app | |
 | GET | `/apps/{slug}` | admin, app | `{app, webhooks, oidc_client}` |
 | GET | `/resolve?slug=` | admin, app | `{url, public_url, status, version}`; without `slug` a map of every app |
@@ -117,6 +117,9 @@ Core's admin alerts instead of the apps' messages ([push.md](push.md#the-pocket-
 | GET | `/apps/{slug}/logs?lines=200` | admin | its recent log, oldest first → `{slug, source, lines: [...], truncated}`; `lines` 1–2000 (default 200), at most 1 MB (newest kept). `core` is Core's own log since it last started (kept in memory) |
 | GET/PUT | `/settings` | admin | `{title, box_name, registration_key}` |
 | POST | `/settings/registration-key` | admin | rotate |
+| GET | `/enrollment-keys` | admin | unused, unexpired one-time keys `[{id, slug, prefix, replace, purpose, created_at, expires_at}]` |
+| POST | `/enrollment-keys` | admin | `{slug, hours?}` (default 24, at most 168) → `201 {key, enrollment_key}`; the plain `pcenr_` key is shown once. For a slug already enrolled `replace` is true: using it re-keys that app |
+| DELETE | `/enrollment-keys/{id}` | admin | withdraw |
 | GET | `/backup` | admin | SQLite copy |
 | GET | `/fleet` | admin | App health: `apps: [{slug, name, status, last_error, checked_at, health_ms, version, latest, behind, sdk, sdk_old, outbox: {pending, retrying, actions_pending, actions_retrying}, hooks_failed, hooks_retrying, issues: [plain words]}]` worst first, `need_a_look`, `behind`, `sdk_old`, `sdk_current`, `core: {version, uptime_s, listeners, health_interval_s, deliveries, db: {in_use, waits_total, wait_ms_total, wait_ms_avg, recent_waits, recent_wait_ms_avg}}`. `outbox` is what the app's own `/healthz` reported (`core_outbox`); `latest` comes from the cached app catalog; `hooks_failed` = webhook deliveries to the app that gave up in the last 24 h. Health checks run once per `HEALTH_INTERVAL`, each app in its own fixed slot of the interval (from its slug, at most 4 at a time; the first pass after start checks everyone quickly). `/metrics` adds `pocket_core_db_waits_total` and `pocket_core_db_wait_seconds_total` (time spent waiting for Core's one database connection). |
 | GET | `/healthz` · `/readyz` · `/metrics` | – | liveness, readiness, Prometheus |

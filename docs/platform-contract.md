@@ -11,6 +11,8 @@ An app can read its own events. To read another Pocket app's events, it must dec
 
 An app whose token has been revoked no longer automatically reenrolls with the registration key. Remove enrollment keys from application environments after successful enrollment. Recover a revoked installation deliberately by installing its replacement app token; do not routinely delete `core.token` to bypass revocation.
 
+Since 0.55.0 no key can take over an app that is already enrolled: the shared registration key (`pcreg_`) only creates new apps, and the installer gives each app a one-time enrollment key (`pcenr_`) for its own slug. To re-enroll an app that lost its token, an admin makes a new enrollment key on the app's page (or `pocket-core enrollment-key <slug>`); using it re-keys the app and its sign-in client. Rotate the shared key once no app's `.env` needs it.
+
 ## Delivery and operation retries
 
 Core commits each event and its webhook jobs in one database transaction. `Idempotency-Key` is scoped to the publishing source: an identical retry returns the original event ID; changed content returns HTTP 409. Compact receipts survive log retention. Pending webhook jobs keep their events until delivery finishes. Webhooks are at least once, with four delivery workers; consumers must deduplicate `X-Pocket-Event-ID` and must not assume webhook arrival order.

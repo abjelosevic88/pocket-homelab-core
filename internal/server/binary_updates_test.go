@@ -52,15 +52,23 @@ func TestBinarySelfUpdate(t *testing.T) {
 	var running atomic.Value
 	running.Store("0.76.0")
 	appURL := fakeAI(t, &running)
+	appTok := ""
 	register := func(version string) string {
 		running.Store(version)
 		var reg struct {
 			Token string `json:"token"`
 		}
-		if c := e.do("POST", "/api/v1/apps/register", settings.RegistrationKey, map[string]any{"slug": "ai", "name": "Pocket AI", "url": appURL, "version": version}, &reg); c != 201 && c != 200 {
+		auth := settings.RegistrationKey
+		if appTok != "" {
+			auth = appTok // a restart registers with the app's own token
+		}
+		if c := e.do("POST", "/api/v1/apps/register", auth, map[string]any{"slug": "ai", "name": "Pocket AI", "url": appURL, "version": version}, &reg); c != 201 && c != 200 {
 			t.Fatalf("register %d", c)
 		}
-		return reg.Token
+		if reg.Token != "" {
+			appTok = reg.Token
+		}
+		return appTok
 	}
 	tok := register("0.76.0")
 	ctx := context.Background()

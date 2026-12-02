@@ -148,8 +148,12 @@ func TestInstallAndRemove(t *testing.T) {
 	if c := e.do("POST", "/api/v1/installer/install", "", map[string]string{"slug": "lookout"}, &j); c != 202 {
 		t.Fatalf("install %d %v", c, j)
 	}
-	if f.gotReq.RegistrationKey != settings.RegistrationKey || f.gotReq.AdminEmail != "owner@b.c" || f.gotReq.Name == "" {
+	// The app gets a one-time key for its own slug, never the shared registration key.
+	if f.gotReq.RegistrationKey == settings.RegistrationKey || !strings.HasPrefix(f.gotReq.RegistrationKey, "pcenr_") || f.gotReq.AdminEmail != "owner@b.c" || f.gotReq.Name == "" {
 		t.Fatalf("agent got %+v", f.gotReq)
+	}
+	if k, err := e.st.GetEnrollmentKey(t.Context(), f.gotReq.RegistrationKey); err != nil || k.Slug != "lookout" || k.ReplaceOK {
+		t.Fatalf("install key %+v %v", k, err)
 	}
 	j = waitJob(t, e, j["id"].(string))
 	log := strings.Join(toStrs(j["log"]), "\n")

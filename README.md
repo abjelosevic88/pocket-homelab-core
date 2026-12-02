@@ -84,7 +84,7 @@ docker run -d --name pocket-core -p 8080:8080 -v ./data:/data \
 
 or `docker compose up -d` with the included `docker-compose.yml`, or the single binary from the releases page, or `nix run ./deploy/nix`. Open it, create the admin account, and:
 
-1. **Settings** shows the *registration key*. Give every Pocket app `CORE_URL=https://core.example.com` and `CORE_REGISTRATION_KEY=…`; they appear under **Apps** on their next start.
+1. **Apps → Install app** puts an app on the box and connects it. For one you run by hand, **Apps → Register an app** makes a one-time key for it: give the app `CORE_URL=https://core.example.com` and `CORE_REGISTRATION_KEY=pcenr_…`; it appears under **Apps** on its next start and uses its own token from then on.
 2. **Services → Add service** for the rest of the box: Jellyfin, Immich, Nextcloud… with their credentials.
 3. **Pair a device**, scan, open Pocket Homelab. Everything is there.
 

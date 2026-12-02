@@ -23,13 +23,20 @@ func TestAppLinks(t *testing.T) {
 	type regT struct {
 		Token string `json:"token"`
 	}
+	tokens := map[string]string{}
 	register := func(m map[string]any) string {
 		var reg regT
 		key := settings.RegistrationKey
+		if tok := tokens[m["slug"].(string)]; tok != "" {
+			key = tok // already enrolled: a restart registers with the app's own token
+		}
 		if c := e.do("POST", "/api/v1/apps/register", key, m, &reg); c != 201 && c != 200 {
 			t.Fatalf("register %v: %d", m["slug"], c)
 		}
-		return reg.Token
+		if reg.Token != "" {
+			tokens[m["slug"].(string)] = reg.Token
+		}
+		return tokens[m["slug"].(string)]
 	}
 	garage := register(map[string]any{"slug": "garage", "name": "Pocket Garage", "url": "http://garage",
 		"uses": []map[string]any{{"app": "money", "scopes": []string{"transactions:write", "accounts:read"}, "reason": "Book car costs"}}})

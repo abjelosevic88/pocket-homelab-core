@@ -28,7 +28,7 @@ Everything is read from environment variables; every value has a default so a ba
 | `SESSION_TTL` | `720h` | Browser session lifetime |
 | `SECURE_COOKIES` | `true` when `BASE_URL` is `https://`, else `false` | Secure session cookie. On plain http `true` makes every sign-in bounce back to the login page (Core warns at startup and on the login page) |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | – | Create the first admin on an empty database (otherwise the UI asks). Ignored afterwards; Core warns when they no longer match. Change a password with `pocket-core reset-password` |
-| `REGISTRATION_KEY` | generated | The key apps present on first registration. Generated and shown under Settings when empty. |
+| `REGISTRATION_KEY` | generated | The shared key that lets a new app join (it can never take over an enrolled app). Generated and shown under Settings when empty; pinning it here overrides Settings → Rotate. Prefer one-time enrollment keys per app. |
 | `PAIR_TTL` | `10m` | How long a pairing code stays valid |
 | `HEALTH_INTERVAL` | `60s` | How often registered apps are polled on their health path |
 | `EVENT_RETENTION` | `720h` | Events older than this are purged hourly |
@@ -83,7 +83,8 @@ scopes `openid email profile`).
 
 | Prefix | Who holds it | Issued by |
 |---|---|---|
-| `pcreg_` | nobody permanently: apps present it once | Settings → App registration key |
+| `pcreg_` | nobody permanently: creates apps not enrolled yet, never replaces one | Settings → Shared registration key; `pocket-core registration-key [rotate]` |
+| `pcenr_` | one app, once: its `CORE_REGISTRATION_KEY` until it enrolls | the installer (per install), Apps → Register an app, an app's page → New enrollment key (re-enrolls it), `pocket-core enrollment-key <slug>`. 24 hours |
 | `pca_` | a registered Pocket app | the registration response |
 | `pcd_` | a paired phone or Mac | pairing claim. Acts as its owner, but with admin rights only when the pairing asked for it (*Can manage this box*, for the Pocket Core app; Devices can switch it later). Web sessions it opens belong to it: revoking the device or changing that switch ends them. Box alerts go only to devices that can manage the box |
 | `pcu_` | a person's script, Raycast, Homepage | Users → My API tokens. Expires after 30 days, 90 days, 1 year or never (chosen when made). Acts as its owner without admin rights unless made with *Can manage this box* (admins; asks for the password again). Tokens from before 0.46.0 keep admin rights |
