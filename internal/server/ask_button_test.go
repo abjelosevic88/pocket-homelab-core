@@ -9,7 +9,7 @@ import (
 
 // Apps show the Ask AI button only to someone who can use Ask (signed in, Ask on,
 // Pocket AI shared, Ask enabled) and hasn't hidden it in Settings → Profile. Only
-// registered apps (and Core) may read the answer with the person's cookie.
+// the person's own pages carry their (Lax) cookie, so other sites hear signed_out.
 func TestAskButtonSetting(t *testing.T) {
 	f := newOAuthFixture(t)
 	f.app("notes", "https://notes.test", "all")
@@ -48,10 +48,18 @@ func TestAskButtonSetting(t *testing.T) {
 	a, acao := button("https://notes.test", true)
 	expect("ask off on the server", a, false, "ask_off")
 	if acao != "https://notes.test" {
-		t.Fatalf("registered app not allowed: %q", acao)
+		t.Fatalf("app not allowed: %q", acao)
 	}
-	if _, acao := button("https://evil.test", true); acao != "" {
-		t.Fatalf("unregistered origin allowed: %q", acao)
+	if _, acao := button("http://192.168.1.20:8182", true); acao != "http://192.168.1.20:8182" {
+		t.Fatalf("an app opened at another address can't ask: %q", acao)
+	}
+
+	// The switch stays the person's while Ask is off: it can go off and back on.
+	if m := mine("PUT", `{"shown":false}`); m.Shown || m.Available || m.Reason != "ask_off" {
+		t.Fatalf("hide while Ask is off: %+v", m)
+	}
+	if m := mine("PUT", `{"shown":true}`); !m.Shown {
+		t.Fatalf("could not switch back on while Ask is off: %+v", m)
 	}
 
 	f.s.cfg.MCPAppToolsEnabled = true

@@ -14,9 +14,9 @@ current item** starts a separate conversation after navigating elsewhere.
 signed in to Core, Core's app tools on, Pocket AI shared with them, Ask enabled — and
 who hasn't switched it off in Core → Settings → Profile → Ask AI → *Show the Ask AI
 button* (on by default). That section also says why Ask isn't available and has
-**Enable Ask** when that's all that's missing. The launcher asks Core
+**Enable Ask** when that's all that's missing. The switch can always be changed, also while Ask is off; on a new install Ask is off until `MCP_OAUTH_ENABLED=true` and `MCP_APP_TOOLS_ENABLED=true` are set in Core's `.env`. The launcher asks Core
 (`GET /api/v1/ask/button` → `{shown, reason}`, credentialed, answered with CORS only to
-registered app origins) on load and when the tab comes back, and remembers the last
+any page, since other sites never carry the Lax session cookie) on load and when the tab comes back, and remembers the last
 answer per app. Profile uses `GET/PUT /api/v1/me/ask-button`. Apps built before Core
 0.57.0 carry an older launcher that always shows Ask; updating the app fixes that.
 

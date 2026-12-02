@@ -229,14 +229,15 @@ function Profile() {
 type AskButtonState = { shown: boolean; available: boolean; reason: '' | 'ask_off' | 'no_ai' | 'not_enabled' | 'signed_out' }
 
 const askWhy: Record<string, string> = {
-  ask_off: 'Ask is switched off on this server (Core’s app tools for AI are off), so the button is hidden in every app.',
+  ask_off: 'Ask is switched off on this server, so the button is hidden in every app. An admin turns it on by setting MCP_OAUTH_ENABLED=true and MCP_APP_TOOLS_ENABLED=true in Core’s .env and restarting Core (Core needs an https address).',
   no_ai: 'Pocket AI isn’t installed or shared with you, so the button is hidden in every app.',
   not_enabled: 'You haven’t enabled Ask yet, so the button is hidden in every app.',
   signed_out: 'Sign in to Core to use Ask.',
 }
 
 /** Shows or hides Ask AI (and the ⌖ target beside it) in the header of every Pocket app, for this person.
- *  Apps show it only when Ask can be used: signed in, Pocket AI shared with you, Ask enabled. */
+ *  Apps show it only when Ask can be used: signed in, Pocket AI shared with you, Ask enabled.
+ *  The switch is always the person's to change, also while Ask isn't available. */
 function AskButtonSetting() {
   const { toast } = useToast()
   const [st, setSt] = useState<AskButtonState | null>(null)
@@ -270,8 +271,8 @@ function AskButtonSetting() {
           {st.reason === 'not_enabled' && <button type="button" className="btn primary" disabled={busy} onClick={enable}>{busy ? <Spinner /> : 'Enable Ask'}</button>}
         </SettingRow>
       )}
-      <SettingRow title="Show the Ask AI button" help="The Ask button and the target (⌖) beside it, in the header of every Pocket app. Off hides both for you, in every app; switch it back on here.">
-        {st === null ? <Spinner /> : <Switch on={st.shown} disabled={!st.available} label="Show the Ask AI button" onChange={change} />}
+      <SettingRow title="Show the Ask AI button" help={<>The Ask button and the target (⌖) beside it, in the header of every Pocket app. Off hides both for you, in every app; switch it back on here.{st && !st.available ? ' Your choice is kept; the button appears only once Ask works for you.' : ''}</>}>
+        {st === null ? <Spinner /> : <Switch on={st.shown} label="Show the Ask AI button" onChange={change} />}
       </SettingRow>
     </Section>
   )

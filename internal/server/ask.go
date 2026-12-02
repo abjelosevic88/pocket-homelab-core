@@ -50,24 +50,6 @@ func (s *Server) askRoutes(r chi.Router) {
 	})
 }
 
-// askAppOrigin is the request's Origin when it is a registered app's public address (or Core's own).
-func (s *Server) askAppOrigin(r *http.Request) string {
-	origin := r.Header.Get("Origin")
-	if origin == "" || len(r.Header.Values("Origin")) != 1 {
-		return ""
-	}
-	if s.mcpConnectionOrigin(r) {
-		return origin
-	}
-	apps, _ := s.store.ListApps(r.Context())
-	for _, app := range apps {
-		if u, e := url.Parse(app.EffectivePublicURL()); e == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.Scheme+"://"+u.Host == origin {
-			return origin
-		}
-	}
-	return ""
-}
-
 // askUnavailable says why Ask can't be used by this person, or "" when it can:
 // signed_out (no Core session), ask_off (Core's app tools are off), no_ai (Pocket
 // AI isn't installed or shared with them), not_enabled (they haven't enabled Ask).
@@ -89,11 +71,15 @@ func (s *Server) askUnavailable(r *http.Request, u *store.User) string {
 
 // handleAskButton tells an app's launcher whether to show the Ask AI button (and
 // the target beside it): only to someone who can use Ask and hasn't hidden it in
-// Settings → Profile. Answered with CORS only to registered app origins.
+// Settings → Profile.
 func (s *Server) handleAskButton(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Vary", "Origin")
-	if origin := s.askAppOrigin(r); origin != "" {
+	// Any page may ask: the answer is one yes/no about the person, and the Lax
+	// session cookie only travels from the box's own (same-site) addresses, so
+	// another site always hears "signed_out". Not limited to registered app
+	// addresses: an app opened at another address (IP, second name) must still hide it.
+	if origin := r.Header.Get("Origin"); origin != "" && len(r.Header.Values("Origin")) == 1 {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 	}
