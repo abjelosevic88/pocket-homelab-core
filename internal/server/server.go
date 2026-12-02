@@ -289,6 +289,8 @@ func (s *Server) Router() http.Handler {
 			r.Put("/devices/me/battery", s.handlePutDeviceBattery)
 			r.Get("/devices/batteries", s.handleListDeviceBatteries)
 			r.Put("/auth/me", s.handleUpdateMe)
+			r.Get("/me/ask-button", s.handleMyAskButton)
+			r.Put("/me/ask-button", s.handleMyAskButton)
 			r.Post("/auth/introspect", s.handleIntrospect)
 			r.Post("/auth/subject", s.handleSubject)
 			r.Post("/links/token", s.handleLinkToken)

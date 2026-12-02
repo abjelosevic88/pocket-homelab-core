@@ -220,8 +220,31 @@ function Profile() {
           <Segmented size="sm" value={themeMode} onChange={(m: ThemeMode) => setThemeMode(m)} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
         </SettingRow>
       </Section>
+      <AskButtonSetting />
       <SignOutEverywhere />
     </div>
+  )
+}
+
+/** Shows or hides Ask AI (and the ⌖ target beside it) in the header of every Pocket app, for this person. */
+function AskButtonSetting() {
+  const { toast } = useToast()
+  const [shown, setShown] = useState<boolean | null>(null)
+  useEffect(() => { api.get<{ shown: boolean }>(`${V1}/me/ask-button`).then(r => setShown(r.shown)).catch(() => setShown(true)) }, [])
+  const change = async (on: boolean) => {
+    setShown(on)
+    try {
+      await api.put(`${V1}/me/ask-button`, { shown: on })
+      window.dispatchEvent(new Event('pocket-ask-refresh'))
+      toast(on ? 'Ask AI button shown in apps' : 'Ask AI button hidden in apps')
+    } catch (e) { setShown(!on); toast(errMsg(e), 'err') }
+  }
+  return (
+    <Section title="Ask AI" icon="sparkles">
+      <SettingRow title="Show the Ask AI button" help="The Ask button and the target (⌖) beside it, in the header of every Pocket app. Off hides both for you, in every app; switch it back on here.">
+        {shown === null ? <Spinner /> : <Switch on={shown} label="Show the Ask AI button" onChange={change} />}
+      </SettingRow>
+    </Section>
   )
 }
 
