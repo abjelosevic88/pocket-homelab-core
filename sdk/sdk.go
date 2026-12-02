@@ -94,6 +94,9 @@ type Offer struct {
 	Scope       string `json:"scope"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Admin: only people who are admins of Core get a token for it (Core
+	// answers admin_only for anyone else). ScopeHomelab is always admin-only.
+	Admin bool `json:"admin,omitempty"`
 }
 
 // Use asks for scopes in another app; Core creates one link per scope.

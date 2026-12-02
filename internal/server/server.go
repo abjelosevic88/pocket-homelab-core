@@ -195,6 +195,9 @@ func (s *Server) Bootstrap(ctx context.Context) error {
 
 // janitor polls app health and purges old rows.
 func (s *Server) janitor(ctx context.Context) {
+	if Version != "" && Version != "dev" {
+		s.store.NoteAppVersion(ctx, "core", Version, "start") // Core's own deployments (docs/homelab.md)
+	}
 	first := time.NewTimer(3 * time.Second)
 	health := time.NewTicker(s.cfg.HealthInterval)
 	purge := time.NewTicker(time.Hour)
@@ -210,6 +213,7 @@ func (s *Server) janitor(ctx context.Context) {
 			s.checkAllApps(ctx)
 		case <-purge.C:
 			_ = s.store.PurgeExpired(ctx)
+			s.store.PruneUsage(ctx)
 			if n, err := s.store.PurgeEvents(ctx, s.cfg.EventRetention); err == nil && n > 0 {
 				s.log.Info("purged old events", "count", n)
 			}
@@ -289,6 +293,7 @@ func (s *Server) Router() http.Handler {
 			r.Post("/links/token", s.handleLinkToken)
 			r.Post("/remote/agent-pair", s.handleRemoteAgentPair)
 			r.Get("/links/status", s.handleLinkStatus)
+			r.Get("/homelab", s.handleHomelab) // admins' server-wide read for apps (homelab.go)
 			r.Post("/services/credential", s.handleServiceCredential)
 			r.Put("/links/modes", s.handleReportModes)
 			r.Get("/apps/self/update", s.handleSelfUpdateCheck)

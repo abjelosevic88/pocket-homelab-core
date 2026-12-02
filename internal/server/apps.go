@@ -162,6 +162,8 @@ func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app, _ = s.store.GetApp(ctx, app.ID)
+	// a different version than last time is a deployment (docs/homelab.md)
+	s.store.NoteAppVersion(ctx, app.Slug, app.Version, "register")
 
 	// Mirror as a service so paired devices receive it.
 	entry := catalog.Resolve(app.Slug, app.AppName, app.EnvPrefix, true)

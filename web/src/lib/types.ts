@@ -81,12 +81,13 @@ export interface AppLink {
   my_mode?: 'core' | 'direct' | 'off'
   target_type?: string
   offered: boolean
+  admin_only?: boolean // only admins of the box get it (homelab:admin-read)
   scope: string
   scope_name: string
   scope_description: string
   reason: string
   enabled: boolean
-  state: 'on' | 'off_admin' | 'off_person' | 'target_missing' | 'not_offered' | 'not_in_audience'
+  state: 'on' | 'off_admin' | 'off_person' | 'target_missing' | 'not_offered' | 'not_in_audience' | 'admin_only'
   detail: string
   uses: number
   last_used_at?: string
