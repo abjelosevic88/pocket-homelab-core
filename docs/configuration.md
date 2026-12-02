@@ -61,6 +61,11 @@ environment. The client secret is stored sealed with the box key and never shown
 off while a provider is on and answers its discovery document, and the provider cannot be switched off while passwords
 are off — the box cannot be locked.
 
+**If the provider is down while passwords are off**, the way back in is the box's console:
+`docker exec pocket-core pocket-core signin passwords on`, then `docker restart pocket-core`. `pocket-core signin`
+shows what applies; `pocket-core signin passwords off` switches passwords off again (only while a provider is on).
+Whoever can run it already holds the box's shell and database, so it asks for nothing more.
+
 In PocketID, step by step:
 
 1. *Settings → OIDC Clients → Add OIDC client*. Name: Pocket Core.

@@ -6,13 +6,40 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write # keyless signing: cosign gets a short-lived certificate for this workflow from Sigstore
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # What `cosign verify` checks the signature was made by (SECURITY.md → Verifying a release).
+  SIGNER: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
 jobs:
-  image:
+  # Nothing is published unless the whole test suite passes, the security
+  # regressions first: the "compromised Podcasts" test (a compromised app must not
+  # reach other apps' data, become another app or use Core's admin side), sign-in
+  # tokens bound to their app, enrollment keys, token and pairing escalation.
+  security:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: true }
+      - name: Build web UI
+        run: cd web && npm ci --no-audit --no-fund && npm run build
+      - name: Security regressions
+        run: >-
+          go test -count=1 -v ./internal/server -run
+          'TestCompromisedAppStaysInItsLane|TestSignInTokenIsForItsOwnApp|TestKeysCannotTakeOverAnEnrolledApp|TestEnrollmentKeyOnce|TestOIDCAccessTokenIsNotAdmin|TestLimitedCannotMintCredentials|TestLinkGrants'
+      - name: All tests
+        run: go vet ./... && go test -count=1 ./...
+      - name: Known vulnerabilities (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+  image:
+    needs: security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -32,11 +59,14 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=edge,enable={{is_default_branch}}
             type=sha
-      - uses: docker/build-push-action@v6
+      - id: core
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          provenance: mode=max
+          sbom: true
           build-args: VERSION=${{ steps.ver.outputs.v }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -52,19 +82,35 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=edge,enable={{is_default_branch}}
       - name: Installer agent image
+        id: installer
         uses: docker/build-push-action@v6
         with:
           context: .
           target: installer
           platforms: linux/amd64,linux/arm64
           push: true
+          provenance: mode=max
+          sbom: true
           build-args: VERSION=${{ steps.ver.outputs.v }}
           tags: ${{ steps.imeta.outputs.tags }}
           labels: ${{ steps.imeta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Signed by digest, so every tag of this build (version, minor, latest, edge) is covered,
+      # and the signature names this repository's release workflow and the tag or branch it ran for.
+      - name: Sign the images (cosign, keyless)
+        env:
+          CORE: ${{ env.IMAGE }}@${{ steps.core.outputs.digest }}
+          INSTALLER: ${{ env.IMAGE }}-installer@${{ steps.installer.outputs.digest }}
+        run: |
+          cosign sign --yes --recursive "$CORE"
+          cosign sign --yes --recursive "$INSTALLER"
+          cosign verify "$CORE" --certificate-identity "$SIGNER" --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          cosign verify "$INSTALLER" --certificate-identity "$SIGNER" --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "Signed $CORE and $INSTALLER" >> "$GITHUB_STEP_SUMMARY"
   binaries:
     if: startsWith(github.ref, 'refs/tags/')
+    needs: security
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -82,6 +128,7 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
+      - uses: sigstore/cosign-installer@v3
       - run: cd web && npm ci --no-audit --no-fund && npm run build
       - name: Build
         env: { GOOS: "${{ matrix.goos }}", GOARCH: "${{ matrix.goarch }}", GOARM: "${{ matrix.goarm }}", CGO_ENABLED: "0" }
@@ -91,8 +138,18 @@ jobs:
           go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" -o "dist/$name/pocket-core$ext" ./cmd/pocket-core
           cp README.md LICENSE "dist/$name/"
           cd dist && if [ "$GOOS" = windows ]; then zip -r "$name.zip" "$name"; else tar czf "$name.tar.gz" "$name"; fi
+      - name: Sign the archive (cosign, keyless)
+        run: |
+          cd dist
+          for f in *.tar.gz *.zip; do
+            [ -f "$f" ] || continue
+            sha256sum "$f" > "$f.sha256"
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.sha256
+            dist/*.sigstore.json

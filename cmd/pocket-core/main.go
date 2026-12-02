@@ -47,6 +47,9 @@ func main() {
 		case "reset-password":
 			runResetPassword(os.Args[2:])
 			return
+		case "signin":
+			runSignin(os.Args[2:])
+			return
 		case "registration-key":
 			runRegistrationKey(os.Args[2:])
 			return
@@ -83,6 +86,9 @@ Usage:
                                      services through Core use it as theirs
   pocket-core reset-password [-email USER] [-password NEW]
                                      set a user's password (default: first user, random password printed)
+  pocket-core signin [passwords on|off]
+                                     show how people sign in; "passwords on" is the way back in when
+                                     password sign-in is off and the identity provider is down (restart after)
   pocket-core registration-key       print the shared key new apps register with ("rotate" replaces it)
   pocket-core enrollment-key <slug>  print a one-time key for one app (re-enrolls it if it is already here)
   pocket-core pair [-email USER]     print a pairing code (and its URL) for a user, from the console
