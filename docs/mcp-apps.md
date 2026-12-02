@@ -210,7 +210,7 @@ The catalog has <!-- gen:mcp-tool-count -->729<!-- /gen:mcp-tool-count --> tools
 | [Habits](https://pockethomelab.com/apps/habits/) | A habit tracker based on the one-page bullet-journal spread: a month grid, a few scores and one good thing a day. | 3 | 2 |
 | [Home](https://pockethomelab.com/apps/home/) | Look after your home: appliances, upkeep that reminds you before it is due, repairs and what they cost, and meter readings. | 15 | 9 |
 | [Hub](https://pockethomelab.com/apps/hub/) | A personal home page for your box: your apps, today's tasks and meals, quick capture and widgets in one place. | 1 | 1 |
-| Insights | Your Pocket apps read together: fixed measures across apps, answered only for an AI connection you allowed and within your privacy tiers. | 2 | 0 |
+| Insights | Self-hosted cross-app analysis for the Pocket apps: reads Garage and Money through Pocket Core links… | 2 | 0 |
 | [Inventory](https://pockethomelab.com/apps/inventory/) | A home inventory for the household: what you own, how many, where it is and whose it is. | 3 | 3 |
 | [Invoicing](https://pockethomelab.com/apps/invoicing/) | Invoices, time tracking and payments for freelancers and one-person businesses, on your own server. | 3 | 3 |
 | [Jobs](https://pockethomelab.com/apps/jobs/) | Your job search in one place: jobs on a board from saved to hired, postings read from a link, interviews in your calendar… | 11 | 3 |
