@@ -132,10 +132,10 @@ function Box() {
         </SettingRow>
         {!status.installer_locked && !st.installs_off && <AppUpdates st={st} reload={reload} />}
       </Section>}
-      <Section title="App registration key" icon="key" sub="Apps present this once to join the box; afterwards they use their own token. Rotating it does not affect apps already registered."
+      <Section title="Shared registration key" icon="key" sub="Lets any app that is not on this box yet join it; it can never take over an app that is already enrolled. Prefer a one-time key per app (Apps → Register an app), and keep this one out of apps' settings. Rotating it does not affect apps already registered."
         actions={<button type="button" className="btn sm" onClick={() => setRot(true)}><Icon name="refresh" size={14} />Rotate</button>}>
         <Secret value={st.registration_key} />
-        <p className="muted small mt-s">A Pocket app needs <code>CORE_URL={window.location.origin}</code> and <code>CORE_REGISTRATION_KEY</code> with this value.</p>
+        <p className="muted small mt-s">An app registers with <code>CORE_URL={window.location.origin}</code> and <code>CORE_REGISTRATION_KEY</code>; once enrolled it uses its own token and needs no key.</p>
       </Section>
       {rot && <Confirm title="Rotate registration key" message="Apps that have not registered yet will need the new key. Registered apps keep working." onConfirm={async () => { await api.post(`${V1}/settings/registration-key`); setRot(false); reload(); toast('Rotated') }} onCancel={() => setRot(false)} danger={false} confirmLabel="Rotate" />}
     </div>

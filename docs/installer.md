@@ -30,7 +30,7 @@ The same choices as flags, for scripts (a new install): `--address pocket|plain`
 `--cloudflare-token T --cloudflare-domain example.com [--cloudflare-name pocket]`,
 `--bundle essentials,media`, `--apps notes,money`, `--admin-email you@example.com` (the apps make it
 their admin; to install before anyone has an account, the script pins Core's registration key for the
-first start and clears it afterwards) and `--tailscale-key tskey-auth-…`.
+first start, clears it afterwards and rotates it, so the key in those apps' `.env` is dead) and `--tailscale-key tskey-auth-…`.
 
 How the address switch works: the installer agent serves the same address API as the Pocket Box's
 address service on a second socket (`INSTALLER_ADDRESS_SOCKET`, Core's `BOX_ADDRESS`), plus
@@ -94,7 +94,8 @@ containers — shown as chips before Install), the name, category, icon and web 
    - `BASE_URL` (from `INSTALLER_PUBLIC_URL`), `TZ`, `SECURE_COOKIES`, `ADMIN_*`, and Core's
      `CORE_URL` / `CORE_REGISTRATION_KEY` / `CORE_APP_URL`; `host.docker.internal:host-gateway`;
      `/usr/share/zoneinfo` mounted read-only;
-   - `.env` (mode 600) with the admin's email, a random `ADMIN_PASSWORD`, the registration key and a
+   - `.env` (mode 600) with the admin's email, a random `ADMIN_PASSWORD`, a one-time enrollment key for
+     this app's slug (never the shared registration key; it is spent on the first registration) and a
      fresh random value for every secret-looking variable the stack reads (the samples' defaults are
      public);
    - relative bind-mount folders created first, so Docker doesn't make them root-owned.

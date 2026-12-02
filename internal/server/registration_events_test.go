@@ -29,12 +29,19 @@ func TestRegistrationEventOnlyOnEnrollment(t *testing.T) {
 	if code := e.do("POST", "/api/v1/apps/register", settings.RegistrationKey, manifest, &registration); code != 201 || registration.Token == "" {
 		t.Fatalf("initial enrollment: status=%d token present=%v", code, registration.Token != "")
 	}
+	// Token recovery takes an admin's enrollment key for the slug; the shared key can't.
+	var recovery struct {
+		Key string `json:"key"`
+	}
+	if code := e.do("POST", "/api/v1/enrollment-keys", "", map[string]any{"slug": "tasks"}, &recovery); code != 201 || recovery.Key == "" {
+		t.Fatalf("enrollment key: %d", code)
+	}
 	for _, step := range []struct {
 		name, token, version string
 	}{
 		{"restart", registration.Token, "1.0.0"},
 		{"upgrade", registration.Token, "1.1.0"},
-		{"token recovery", settings.RegistrationKey, "1.1.0"},
+		{"token recovery", recovery.Key, "1.1.0"},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			manifest["version"] = step.version

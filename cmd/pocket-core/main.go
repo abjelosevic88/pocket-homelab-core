@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,7 +48,10 @@ func main() {
 			runResetPassword(os.Args[2:])
 			return
 		case "registration-key":
-			runRegistrationKey()
+			runRegistrationKey(os.Args[2:])
+			return
+		case "enrollment-key":
+			runEnrollmentKey(os.Args[2:])
 			return
 		case "pair":
 			runPair(os.Args[2:])
@@ -79,7 +83,8 @@ Usage:
                                      services through Core use it as theirs
   pocket-core reset-password [-email USER] [-password NEW]
                                      set a user's password (default: first user, random password printed)
-  pocket-core registration-key       print the key apps use to register themselves
+  pocket-core registration-key       print the shared key new apps register with ("rotate" replaces it)
+  pocket-core enrollment-key <slug>  print a one-time key for one app (re-enrolls it if it is already here)
   pocket-core pair [-email USER]     print a pairing code (and its URL) for a user, from the console
   pocket-core connector [-token T] <type> <action>
                                      drive a connector (test, enable-events, enable-sso, provision <email>, status…)
@@ -265,7 +270,9 @@ func runResetPassword(args []string) {
 	}
 }
 
-func runRegistrationKey() {
+// runRegistrationKey prints the shared registration key, or with "rotate" replaces it first.
+// The shared key only creates apps that are not enrolled yet (docs/apps.md → Enrollment).
+func runRegistrationKey(args []string) {
 	_, log, st := mustLoad()
 	defer st.Close()
 	s, err := st.GetSettings(context.Background())
@@ -273,11 +280,52 @@ func runRegistrationKey() {
 		log.Error("settings", "err", err)
 		os.Exit(1)
 	}
+	if len(args) > 0 && args[0] == "rotate" {
+		s.RegistrationKey = crypto.Token("pcreg_", 24)
+		if err := st.SaveSettings(context.Background(), s); err != nil {
+			log.Error("save settings", "err", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "Rotated. Apps already enrolled keep working with their own tokens.")
+	}
 	if s.RegistrationKey == "" {
 		fmt.Println("no registration key yet — start the server once")
 		os.Exit(1)
 	}
 	fmt.Println(s.RegistrationKey)
+}
+
+// runEnrollmentKey prints a one-time key for one app slug (CORE_REGISTRATION_KEY of that app).
+// For a slug that is already enrolled it lets that app enroll again: its old token stops working.
+func runEnrollmentKey(args []string) {
+	fs := flag.NewFlagSet("enrollment-key", flag.ExitOnError)
+	hours := fs.Int("hours", 24, "how long the key stays valid")
+	_ = fs.Parse(args)
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: pocket-core enrollment-key [-hours 24] <app-slug>")
+		os.Exit(2)
+	}
+	slug := strings.ToLower(strings.TrimSpace(fs.Arg(0)))
+	_, log, st := mustLoad()
+	defer st.Close()
+	ctx := context.Background()
+	_, err := st.GetAppBySlug(ctx, slug)
+	replace := err == nil
+	purpose := "manual"
+	if replace {
+		purpose = "reenroll"
+	}
+	plain, _, err := st.CreateEnrollmentKey(ctx, slug, purpose, replace, 0, time.Duration(max(*hours, 1))*time.Hour)
+	if err != nil {
+		log.Error("enrollment key", "err", err)
+		os.Exit(1)
+	}
+	if replace {
+		fmt.Fprintf(os.Stderr, "%s is enrolled: this key replaces it (new token and sign-in secret) when used. Valid %dh, once.\n", slug, max(*hours, 1))
+	} else {
+		fmt.Fprintf(os.Stderr, "One-time key for %s, valid %dh.\n", slug, max(*hours, 1))
+	}
+	fmt.Println(plain)
 }
 
 // runPair prints a pairing code from the console: handy on a box with a

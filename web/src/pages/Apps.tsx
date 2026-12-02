@@ -85,7 +85,7 @@ export default function Apps() {
           </div>
         </div>
       )}
-      {apps.length === 0 && !(queue && !queue.finished) ? <Card><Empty icon="grid" title="No apps registered">{status?.installer ? <>Press <b>Install app</b> to add one from the app catalog, or give</> : 'Give'} each Pocket app <span className="inline-code">CORE_URL</span> and <span className="inline-code">CORE_REGISTRATION_KEY</span>; it registers on start and shows up here.</Empty></Card> : <>
+      {apps.length === 0 && !(queue && !queue.finished) ? <Card><Empty icon="grid" title="No apps registered">{status?.installer ? <>Press <b>Install app</b> to add one from the app catalog, or give</> : 'Give'} each Pocket app <span className="inline-code">CORE_URL</span> and a <span className="inline-code">CORE_REGISTRATION_KEY</span> from <b>Register an app</b> below; it registers on start and shows up here.</Empty></Card> : <>
         <div className="app-summary">
           <span className="pill">{apps.length} apps</span>
           <span className="pill ok">{up} up</span>
@@ -94,14 +94,39 @@ export default function Apps() {
         </div>
         <div className="app-tiles"><InstallingCard />{apps.map(a => <AppTile key={a.id} a={a} />)}</div>
       </>}
-      {settings && <details className="card register-app mt">
-        <summary><b>Register an app</b><span className="muted small">Two variables for any Pocket app built with the Go SDK</span></summary>
-        <div className="card-body">
-          <pre>{`CORE_URL=${window.location.origin}\nCORE_REGISTRATION_KEY=${settings.registration_key}`}</pre>
-          <p className="muted small">The first registration returns a per-app token the app stores; the key is never needed again. Rotate it under Settings if it leaks. Full manifest format: <code>docs/manifest.md</code>.</p>
-        </div>
-      </details>}
+      {settings && <RegisterApp />}
     </>
+  )
+}
+
+/** Register an app by hand: a one-time key for one slug, so the app's .env never holds a key that enrolls other apps. */
+function RegisterApp() {
+  const [slug, setSlug] = useState('')
+  const [made, setMade] = useState<{ slug: string; key: string; replace: boolean } | null>(null)
+  const [err, setErr] = useState('')
+  const make = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr('')
+    try {
+      const r = await api.post<{ key: string; enrollment_key: { slug: string; replace: boolean } }>(`${V1}/enrollment-keys`, { slug: slug.trim().toLowerCase() })
+      setMade({ slug: r.enrollment_key.slug, key: r.key, replace: r.enrollment_key.replace })
+    } catch (x) { setErr(x instanceof Error ? x.message : String(x)) }
+  }
+  return (
+    <details className="card register-app mt">
+      <summary><b>Register an app</b><span className="muted small">A one-time key for any Pocket app built with the Go SDK</span></summary>
+      <div className="card-body">
+        <form className="row" onSubmit={make} style={{ gap: 8 }}>
+          <input value={slug} onChange={e => setSlug(e.target.value)} placeholder="app slug, e.g. notes" aria-label="App slug" style={{ width: 220 }} />
+          <button className="btn" disabled={!slug.trim()}>Make key</button>
+        </form>
+        {err && <p className="bad small mt-s">{err}</p>}
+        {made && <>
+          {made.replace && <div className="callout warn mt-s">{made.slug} is already enrolled: this key replaces it (new token and sign-in secret) when used.</div>}
+          <pre className="mt-s">{`CORE_URL=${window.location.origin}\nCORE_REGISTRATION_KEY=${made.key}`}</pre>
+        </>}
+        <p className="muted small">The key works for that slug only, once, for 24 hours. The app's first registration returns its own token, which it stores and uses from then on. Full manifest format: <code>docs/manifest.md</code>.</p>
+      </div>
+    </details>
   )
 }
 
@@ -144,8 +169,9 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
   const admin = user?.role === 'admin'
   const { data, loading, error, reload } = useAsync(() => api.get<Detail>(`${V1}/apps/${slug}`), [slug])
   const [edit, setEdit] = useState(false)
-  const [confirm, setConfirm] = useState<'delete' | 'rotate' | null>(null)
+  const [confirm, setConfirm] = useState<'delete' | 'rotate' | 'enroll' | null>(null)
   const [newToken, setNewToken] = useState('')
+  const [enrollKey, setEnrollKey] = useState('')
   const [form, setForm] = useState<Partial<App>>({})
   if (loading && !data) return <Loading />
   if (error || !data) return <div className="callout danger">{error || 'Not found'}</div>
@@ -153,6 +179,7 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
   const check = async () => { await api.post(`${V1}/apps/${slug}/check`); await reload(); toast('Checked') }
   const save = async (e: React.FormEvent) => { e.preventDefault(); await api.put(`${V1}/apps/${slug}`, form); setEdit(false); await reload(); onChange(); toast('Saved') }
   const rotate = async () => { const r = await api.post<{ token: string }>(`${V1}/apps/${slug}/rotate`); setNewToken(r.token); setConfirm(null) }
+  const enroll = async () => { const r = await api.post<{ key: string }>(`${V1}/enrollment-keys`, { slug }); setEnrollKey(r.key); setConfirm(null) }
   const del = async () => { await api.del(`${V1}/apps/${slug}`); onChange(); navigate('/apps') }
   const man = a.manifest as { publishes?: string[]; subscribes?: { topics: string; url: string }[] }
   return (
@@ -174,8 +201,9 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
             <dt>Last check</dt><dd>{when(a.last_check_at) || 'never'}</dd>
             <dt>Registered</dt><dd>{when(a.created_at)}</dd>
           </dl>
-          {admin && <div className="form-actions mt"><button type="button" className="btn" onClick={() => setConfirm('rotate')}>Rotate token</button><button type="button" className="btn danger" onClick={() => status?.installer && a.slug !== 'core' ? setRemoving(true) : setConfirm('delete')}>Remove app</button></div>}
-          {newToken && <div className="mt"><div className="callout success mb-sm">New app token — set it in the app's environment or delete its token file so it re-registers with the key.</div><Secret value={newToken} /></div>}
+          {admin && <div className="form-actions mt"><button type="button" className="btn" onClick={() => setConfirm('rotate')}>Rotate token</button><button type="button" className="btn" onClick={() => setConfirm('enroll')}>New enrollment key</button><button type="button" className="btn danger" onClick={() => status?.installer && a.slug !== 'core' ? setRemoving(true) : setConfirm('delete')}>Remove app</button></div>}
+          {newToken && <div className="mt"><div className="callout success mb-sm">New app token. Put it in the app's token file (<code>core.token</code> in its data folder) and restart the app.</div><Secret value={newToken} /></div>}
+          {enrollKey && <div className="mt"><div className="callout success mb-sm">One-time key for {a.name}, valid 24 hours. Set it as the app's <code>CORE_REGISTRATION_KEY</code>, delete its <code>core.token</code> and restart it: it enrolls again with a new token and sign-in secret. Remove the variable afterwards.</div><Secret value={enrollKey} /></div>}
         </Card>
         <div className="grid" style={{ gap: 16 }}>
           <Card title="Events">
@@ -204,6 +232,7 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
       </Modal>}
       {removing && <RemoveModal app={a} onClose={() => setRemoving(false)} onRemoved={() => { onChange(); navigate('/apps') }} />}
       {confirm === 'delete' && <Confirm title="Remove app" message={<>Remove <b>{a.name}</b> from the registry? Its service entry, webhooks and SSO client go with it. The app itself keeps running and can register again.</>} onConfirm={del} onCancel={() => setConfirm(null)} />}
+      {confirm === 'enroll' && <Confirm title="New enrollment key" message={<>Make a one-time key that lets <b>{a.name}</b> enroll again, for an app that lost its token. Whoever uses it becomes {a.name} here: a new app token and sign-in secret, and the old ones stop working. Only give it to this app.</>} onConfirm={enroll} onCancel={() => setConfirm(null)} danger={false} confirmLabel="Make key" />}
       {confirm === 'rotate' && <Confirm title="Rotate app token" message="The current token stops working immediately. You will need to give the app the new one." onConfirm={rotate} onCancel={() => setConfirm(null)} danger={false} />}
     </>
   )

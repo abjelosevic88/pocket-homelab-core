@@ -136,7 +136,8 @@ func (s *Store) GetAppByToken(ctx context.Context, token string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, _ = s.DB.ExecContext(ctx, `UPDATE apps SET last_seen_at = ? WHERE id = ?`, Now(), a.ID)
+	now := Now()
+	_, _ = s.DB.ExecContext(ctx, `UPDATE apps SET last_seen_at = ?, token_used_at = COALESCE(token_used_at, ?) WHERE id = ?`, now, now, a.ID)
 	return a, nil
 }
 
@@ -149,9 +150,9 @@ func (s *Store) CreateApp(ctx context.Context, a *App) (string, error) {
 	if len(a.Manifest) == 0 {
 		a.Manifest = json.RawMessage("{}")
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO apps (slug, name, description, icon, version, url, public_url, health_path, env_prefix, manifest, token_hash, token_prefix)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.Slug, a.Name, a.Description, a.Icon, a.Version, a.URL, a.PublicURL, a.HealthPath, a.EnvPrefix, string(a.Manifest), crypto.Hash(plain), crypto.Prefix(plain, 10))
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO apps (slug, name, description, icon, version, url, public_url, health_path, env_prefix, manifest, token_hash, token_prefix, token_issued_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Slug, a.Name, a.Description, a.Icon, a.Version, a.URL, a.PublicURL, a.HealthPath, a.EnvPrefix, string(a.Manifest), crypto.Hash(plain), crypto.Prefix(plain, 10), Now())
 	if err != nil {
 		return "", conflict(err)
 	}
@@ -178,10 +179,16 @@ func (s *Store) UpdateApp(ctx context.Context, a *App) error {
 	return conflict(err)
 }
 
-// RotateAppToken issues a fresh pca_ token.
-func (s *Store) RotateAppToken(ctx context.Context, id int64) (string, error) {
+// RotateAppToken issues a fresh pca_ token. byKey: it goes out in a key registration's answer
+// (which may be lost, so a key may re-enroll the app until the token is first used); otherwise
+// an admin handed it out by hand.
+func (s *Store) RotateAppToken(ctx context.Context, id int64, byKey bool) (string, error) {
 	plain := crypto.Token("pca_", 32)
-	_, err := s.DB.ExecContext(ctx, `UPDATE apps SET token_hash = ?, token_prefix = ?, updated_at = ? WHERE id = ?`, crypto.Hash(plain), crypto.Prefix(plain, 10), Now(), id)
+	var issued any
+	if byKey {
+		issued = Now()
+	}
+	_, err := s.DB.ExecContext(ctx, `UPDATE apps SET token_hash = ?, token_prefix = ?, token_issued_at = ?, token_used_at = NULL, updated_at = ? WHERE id = ?`, crypto.Hash(plain), crypto.Prefix(plain, 10), issued, Now(), id)
 	return plain, err
 }
 

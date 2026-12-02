@@ -889,10 +889,12 @@ if [ -n "$APPS" ]; then
 			FAILED="$FAILED $a"
 		fi
 	done
-	# Drop the pin: Core keeps the key it was given, and rotating it in Settings now sticks.
+	# Drop the pin, then rotate: the first apps' .env files hold the pinned key, and the shared key
+	# must not stay usable by apps (it can enroll new apps). Enrolled apps use their own tokens.
 	sedi 's/^REGISTRATION_KEY=.*/REGISTRATION_KEY=/' "$ENV"
 	$DOCKER compose up -d core >>"$LOG" 2>&1
 	wait_core
+	$DOCKER compose exec -T core pocket-core registration-key rotate >/dev/null 2>>"$LOG" || say "  (could not rotate the registration key; do it under Settings)"
 fi
 
 # ---- Tailscale, then the address, when given here (otherwise: in the browser) ----

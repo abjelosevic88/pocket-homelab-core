@@ -113,6 +113,7 @@ func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
 	st, _ := s.store.GetSettings(ctx)
 	var existing *store.App
 	var byToken *store.App
+	var enrollKey *store.EnrollmentKey
 	if strings.HasPrefix(tok, "pca_") {
 		a, err := s.store.GetAppByToken(ctx, tok)
 		if err != nil {
@@ -128,13 +129,23 @@ func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
 	} else if ip := clientIP(r); s.regLimit.blocked(ip) {
 		writeErr(w, http.StatusTooManyRequests, "too many bad registration keys; try again in 15 minutes")
 		return
-	} else if tok != st.RegistrationKey || st.RegistrationKey == "" {
-		s.regLimit.fail(ip)
-		time.Sleep(300 * time.Millisecond)
-		writeErr(w, http.StatusUnauthorized, "registration key rejected")
-		return
-	} else if a, err := s.store.GetAppBySlug(ctx, m.Slug); err == nil {
-		existing = a
+	} else {
+		var ek *store.EnrollmentKey
+		var status int
+		var msg string
+		existing, ek, status, msg = s.checkEnrollment(ctx, tok, st.RegistrationKey, m.Slug)
+		if status != 0 {
+			if status == http.StatusUnauthorized {
+				s.regLimit.fail(ip)
+				time.Sleep(300 * time.Millisecond)
+			}
+			if status == http.StatusConflict || status == http.StatusForbidden {
+				s.log.Warn("app registration refused", "slug", m.Slug, "ip", ip, "why", msg)
+			}
+			writeErr(w, status, msg)
+			return
+		}
+		enrollKey = ek
 	}
 
 	var plain string
@@ -150,9 +161,9 @@ func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
 	case existing == nil:
 		plain, err = s.store.CreateApp(ctx, app)
 	case byToken == nil:
-		// Re-registered with the registration key: the app lost its token, mint a new one.
+		// Re-registered with a key (checkEnrollment allowed it): mint a new token.
 		if err = s.store.UpdateApp(ctx, app); err == nil {
-			plain, err = s.store.RotateAppToken(ctx, app.ID)
+			plain, err = s.store.RotateAppToken(ctx, app.ID, true)
 		}
 	default:
 		err = s.store.UpdateApp(ctx, app)
@@ -162,6 +173,9 @@ func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app, _ = s.store.GetApp(ctx, app.ID)
+	if enrollKey != nil && enrollKey.AppID == 0 {
+		_ = s.store.SetEnrollmentKeyApp(ctx, enrollKey.ID, app.ID)
+	}
 	// a different version than last time is a deployment (docs/homelab.md)
 	s.store.NoteAppVersion(ctx, app.Slug, app.Version, "register")
 
@@ -213,7 +227,7 @@ func (s *Server) handleRegisterApp(w http.ResponseWriter, r *http.Request) {
 			cl = &store.OIDCClient{ClientID: "pocket-" + app.Slug}
 			newSecret = !m.OIDC.Public
 		} else if byToken == nil && !m.OIDC.Public {
-			// Re-registered with the registration key: the app never got (or lost) the answer that
+			// Re-registered with a key (checkEnrollment allowed it): the app never got (or lost) the answer that
 			// carried its token, and the client secret came in that same answer. Without a new one
 			// every sign-in to it fails with invalid_client (seen on a slow first boot with 100 apps
 			// registering at once, where the first answer outlived the app's wait).
@@ -402,7 +416,7 @@ func (s *Server) handleRotateApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, "get app")
 		return
 	}
-	plain, err := s.store.RotateAppToken(r.Context(), a.ID)
+	plain, err := s.store.RotateAppToken(r.Context(), a.ID, false)
 	if err != nil {
 		s.fail(w, err, "rotate token")
 		return

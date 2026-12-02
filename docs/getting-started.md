@@ -40,7 +40,7 @@ Sign in at `BASE_URL`. Ten wrong passwords lock that IP or account for 15 minute
 
 ## 3. Connect each Pocket app
 
-Copy the **registration key** from Core → Settings. In every Pocket app's compose file add:
+Make a one-time key for the app in Core → Apps → **Register an app** (or `docker exec pocket-core pocket-core enrollment-key <slug>`). It works for that app only, once. In every Pocket app's compose file add:
 
 ```yaml
     environment:
@@ -52,7 +52,7 @@ Copy the **registration key** from Core → Settings. In every Pocket app's comp
       - "host.docker.internal:host-gateway"
 ```
 
-Restart the app. It registers on start (and keeps retrying until Core answers) and shows up under **Apps** in Core.
+Restart the app. It registers on start (and keeps retrying until Core answers) and shows up under **Apps** in Core. From then on it uses its own token (`core.token` in its data folder); remove `CORE_REGISTRATION_KEY` from its `.env`. The shared key under Settings also creates apps, but keep it out of apps' settings: a key in one app's hands must not enroll others.
 
 - The app's **`BASE_URL` must be real**. The sign-in callback is `BASE_URL/api/v1/auth/oidc/callback`; the compose default `http://localhost:8080` sends the browser to the wrong place.
 - The app container must also reach **Core's** `BASE_URL` to finish sign-in. A public domain that only resolves from outside, or a router without hairpin NAT, breaks this; test with `docker exec <app> wget -qO- <core BASE_URL>/.well-known/openid-configuration`.

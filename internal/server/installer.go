@@ -235,10 +235,6 @@ func (s *Server) startInstall(ctx context.Context, u *store.User, slug, catalogN
 	if _, err := s.store.GetAppBySlug(ctx, slug); err == nil {
 		return nil, &installer.Error{Status: http.StatusConflict, Msg: appName(slug) + " is already registered here"}
 	}
-	st, err := s.store.GetSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var reserved []int
 	if apps, err := s.store.ListApps(ctx); err == nil {
 		for _, a := range apps {
@@ -248,7 +244,13 @@ func (s *Server) startInstall(ctx context.Context, u *store.User, slug, catalogN
 		}
 	}
 	name := appName(slug, catalogName)
-	aj, err := s.inst.Install(ctx, installer.InstallRequest{Slug: slug, Name: name, RegistrationKey: st.RegistrationKey,
+	// The app gets a key for its own slug and one registration, never the shared key: an app
+	// holding the shared key could enroll other new apps (docs/spec.md §2).
+	key, _, err := s.store.CreateEnrollmentKey(ctx, slug, "install", false, u.ID, installKeyTTL)
+	if err != nil {
+		return nil, err
+	}
+	aj, err := s.inst.Install(ctx, installer.InstallRequest{Slug: slug, Name: name, RegistrationKey: key,
 		AdminEmail: u.Email, AdminName: u.Name, Reserved: reserved, RestoreFrom: restoreFrom})
 	if err != nil {
 		return nil, err

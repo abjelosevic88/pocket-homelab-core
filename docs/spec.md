@@ -6,7 +6,8 @@ This is the part of Core other software builds against. Anything here changes on
 
 | Prefix | Meaning | Presented as |
 |---|---|---|
-| `pcreg_` | registration key, box-wide, rotatable | `Authorization: Bearer` on `POST /api/v1/apps/register`, once |
+| `pcreg_` | shared registration key, box-wide, rotatable; creates new apps only | `Authorization: Bearer` on `POST /api/v1/apps/register`, once |
+| `pcenr_` | enrollment key: one app slug, one registration, expires | same |
 | `pca_` | app token, one per registered app | `Authorization: Bearer` on every app → Core call |
 | `pcd_` | device token, one per paired phone or Mac | `Authorization: Bearer` on device → Core and device → app calls |
 | `pcu_` | personal token | same |
@@ -21,7 +22,7 @@ An app decides where a bearer token goes by prefix: `pcd_`, `pcu_`, `pco_` → a
 
 Required: `slug` (`^[a-z0-9][a-z0-9-]{0,40}$`, stable forever), `name`, `url` (absolute). Optional: `description`, `icon`, `version`, `public_url`, `health_path` (default `/healthz`), `env_prefix` (default: catalog entry for the slug, else upper-cased slug), `publishes` (list of topics), `subscribes` (list of `{topics, url, secret}`), `oidc` (`{redirect_uris, public}`), `offers` (list of `{scope, name, description}`), `uses` (list of `{app, scopes, reason}`); see [links](links.md).
 
-Response: `{app, token?, core: {base_url, events_url, stream_url, introspect_url, issuer}, oidc?: {client_id, client_secret?, issuer, discovery}}`. `token` and `client_secret` appear only when minted; persist them. Registering again with the app token updates the record; registering with the registration key for an existing slug re-keys it.
+Response: `{app, token?, core: {base_url, events_url, stream_url, introspect_url, issuer}, oidc?: {client_id, client_secret?, issuer, discovery}}`. `token` and `client_secret` appear only when minted; persist them. Registering again with the app token updates the record. A key never takes over a slug that is already enrolled (`409`): only an enrollment key an admin minted for that slug re-keys it (new token, new client secret). The one exception is a lost first answer: the key that enrolled the app may enroll it again while the token it minted is under 30 minutes old and has never been used. An enrollment key for another slug gets `403`; a spent or expired one `401`.
 
 Health: Core GETs `url + health_path` and reads `{"status": "ok", "version": "…"}` (any 2xx counts as up).
 
