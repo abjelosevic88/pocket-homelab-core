@@ -533,3 +533,46 @@ func TestMCPOAuthConfidentialClients(t *testing.T) {
 		})
 	}
 }
+
+// Clients without their own scope setting (Antigravity) ask for exactly what
+// the 401 challenge names, so it must offer writing too; the person can still
+// narrow it on the consent page, and the client then gets what was approved.
+func TestMCPOAuthChallengeOffersAppScopesAndConsentNarrows(t *testing.T) {
+	f := newOAuthFixture(t)
+	f.s.cfg.MCPAppToolsEnabled = true
+	res, _ := f.request("POST", "/mcp", "", "", false)
+	if got := res.Header.Get("WWW-Authenticate"); res.StatusCode != 401 || !strings.Contains(got, `scope="status:read apps:read apps:write"`) {
+		t.Fatalf("challenge: %d %q", res.StatusCode, got)
+	}
+	q := f.authorizeQuery()
+	q.Set("scope", "status:read apps:read apps:write")
+	res, body := f.request("GET", "/mcp/oauth/authorize?"+q.Encode(), "", "", true)
+	if res.StatusCode != 200 || !strings.Contains(body, `value="write" checked`) || !strings.Contains(body, `value="read"`) || !strings.Contains(body, `value="status"`) {
+		t.Fatalf("consent: %d %s", res.StatusCode, body)
+	}
+	match := regexp.MustCompile(`name="request" value="([^"]+)"`).FindStringSubmatch(body)
+	form := url.Values{"request": {match[1]}, "decision": {"approve"}, "access": {"read"}}.Encode()
+	res, _ = f.request("POST", "/mcp/oauth/authorize", form, oauthTestOrigin, true)
+	target, _ := url.Parse(res.Header.Get("Location"))
+	if res.StatusCode != 303 || target.Query().Get("code") == "" {
+		t.Fatalf("approve: %d", res.StatusCode)
+	}
+	token := url.Values{"client_id": {f.clientID}, "grant_type": {"authorization_code"}, "code": {target.Query().Get("code")}, "redirect_uri": {"http://127.0.0.1:12345/callback"}, "code_verifier": {oauthTestVerifier}, "resource": {oauthTestOrigin + "/mcp"}, "scope": {"status:read apps:read apps:write"}}
+	res, body = f.request("POST", "/mcp/oauth/token", token.Encode(), "", false)
+	var pair struct {
+		Refresh string `json:"refresh_token"`
+		Scope   string `json:"scope"`
+	}
+	_ = json.Unmarshal([]byte(body), &pair)
+	if res.StatusCode != 200 || pair.Scope != "status:read apps:read" {
+		t.Fatalf("exchange: %d %s", res.StatusCode, body)
+	}
+	refresh := url.Values{"client_id": {f.clientID}, "grant_type": {"refresh_token"}, "refresh_token": {pair.Refresh}, "resource": {oauthTestOrigin + "/mcp"}, "scope": {"status:read"}}
+	if res, body = f.request("POST", "/mcp/oauth/token", refresh.Encode(), "", false); res.StatusCode != 400 || !strings.Contains(body, "invalid_scope") {
+		t.Fatalf("narrower refresh must not be widened silently: %d %s", res.StatusCode, body)
+	}
+	refresh.Set("scope", "status:read apps:read apps:write")
+	if res, body = f.request("POST", "/mcp/oauth/token", refresh.Encode(), "", false); res.StatusCode != 200 || !strings.Contains(body, `"scope":"status:read apps:read"`) {
+		t.Fatalf("refresh: %d %s", res.StatusCode, body)
+	}
+}

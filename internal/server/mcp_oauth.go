@@ -23,10 +23,14 @@ const mcpOAuthScope = "status:read"
 
 func (s *Server) mcpResource() string { return strings.TrimRight(s.cfg.BaseURL, "/") + "/mcp" }
 func (s *Server) mcpIssuer() string   { return s.mcpResource() + "/oauth" }
+
+// mcpChallenge offers every scope this Core supports: clients without their own
+// scope setting (Antigravity, claude.ai) ask for exactly what the challenge
+// names; the person can narrow it to read-only or status on the consent page.
 func (s *Server) mcpChallenge(w http.ResponseWriter) {
 	challenge := `Bearer realm="pocket-status"`
 	if s.cfg.MCPOAuthEnabled {
-		challenge += `, resource_metadata="` + strings.TrimRight(s.cfg.BaseURL, "/") + `/.well-known/oauth-protected-resource/mcp", scope="status:read"`
+		challenge += `, resource_metadata="` + strings.TrimRight(s.cfg.BaseURL, "/") + `/.well-known/oauth-protected-resource/mcp", scope="` + strings.Join(s.mcpSupportedScopes(), " ") + `"`
 	}
 	w.Header().Set("WWW-Authenticate", challenge)
 }
@@ -190,6 +194,10 @@ var mcpConsentPage = template.Must(template.New("consent").Parse(`<!doctype html
 <p>Client names are supplied by the application. Approve only if you started this connection.</p>
 {{if .Terminal}}<p><strong>Connecting from a terminal?</strong> Approve and copy the sign-in response back into Claude Code or Codex. This page stays on Core.</p>{{else}}<p>Return address: <code>{{.Redirect}}</code></p>{{end}}
 <form method="post" action="/mcp/oauth/authorize"><input type="hidden" name="request" value="{{.Request}}">
+{{if .Read}}<fieldset><legend>What may it do?</legend>
+{{if .Write}}<label><input type="radio" name="access" value="write" checked> Read and change items</label>{{end}}
+<label><input type="radio" name="access" value="read"{{if not .Write}} checked{{end}}> Only read</label>
+<label><input type="radio" name="access" value="status"> Only check status</label></fieldset>{{end}}
 {{if .Terminal}}<button class="primary" name="decision" value="approve_manual">Approve and copy sign-in response</button><button name="decision" value="deny_manual">Cancel</button>
 <details><summary>Return directly to an app on this computer</summary><p>Use this when your assistant is waiting for a local browser callback.</p><button name="decision" value="approve">{{if .Read}}Allow application access{{else}}Allow status access{{end}}</button><p>Return address: <code>{{.Redirect}}</code></p></details>
 {{else}}<button class="primary" name="decision" value="approve">{{if .Read}}Allow application access{{else}}Allow status access{{end}}</button><button name="decision" value="deny">Cancel</button>{{end}}
@@ -324,6 +332,7 @@ func (s *Server) handleMCPConsent(w http.ResponseWriter, r *http.Request) {
 		s.mcpRedirectErr(w, r, in.Redirect, in.State, "access_denied", "connection declined")
 		return
 	}
+	in.Scope = narrowMCPScopes(in.scopes(), r.PostForm.Get("access"))
 	code, err := s.store.CreateMCPGrantCode(r.Context(), pending.ClientID, u, in, in.scopes())
 	if err != nil {
 		tokenErr(w, 503, "temporarily_unavailable", "authorization unavailable")
@@ -405,7 +414,7 @@ func (s *Server) handleMCPToken(w http.ResponseWriter, r *http.Request) {
 		tokenErr(w, 400, "invalid_grant", "resource binding rejected")
 		return
 	}
-	if scope := r.PostForm.Get("scope"); scope != "" && (!s.mcpValidScopes(scope) || canonicalMCPScopes(scope) != in.scopes()) {
+	if scope := r.PostForm.Get("scope"); scope != "" && (!s.mcpValidScopes(scope) || !coversMCPScopes(scope, in.scopes())) {
 		tokenErr(w, 400, "invalid_scope", "scope must match the approved connection")
 		return
 	}
@@ -493,7 +502,7 @@ func (s *Server) handleMCPDisconnect(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-const mcpConsentCSS = `:root{color-scheme:light dark;font:16px/1.6 system-ui,sans-serif}body{margin:0;background:light-dark(#f5f6f8,#171a20);color:light-dark(#222936,#e6e9ef)}main{max-width:580px;margin:5vh auto;padding:28px;background:light-dark(white,#222732);border-radius:16px}h1{line-height:1.2}a{color:light-dark(#325bc7,#a6bfff)}code{overflow-wrap:anywhere}form{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}button{font:inherit;padding:10px 18px;border:1px solid #8091ad;border-radius:8px;cursor:pointer}button.primary,button[value=approve]{background:#3159bd;color:white}textarea{display:block;box-sizing:border-box;width:100%;font:14px/1.5 ui-monospace,monospace;padding:12px;margin:8px 0 16px;border:1px solid #8091ad;border-radius:8px;resize:vertical;overflow-wrap:anywhere}details{width:100%;margin-top:12px}summary{cursor:pointer}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #d8911b;outline-offset:3px}@media(max-width:640px){main{margin:16px;padding:22px}}`
+const mcpConsentCSS = `:root{color-scheme:light dark;font:16px/1.6 system-ui,sans-serif}body{margin:0;background:light-dark(#f5f6f8,#171a20);color:light-dark(#222936,#e6e9ef)}main{max-width:580px;margin:5vh auto;padding:28px;background:light-dark(white,#222732);border-radius:16px}h1{line-height:1.2}a{color:light-dark(#325bc7,#a6bfff)}code{overflow-wrap:anywhere}form{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}button{font:inherit;padding:10px 18px;border:1px solid #8091ad;border-radius:8px;cursor:pointer}button.primary,button[value=approve]{background:#3159bd;color:white}textarea{display:block;box-sizing:border-box;width:100%;font:14px/1.5 ui-monospace,monospace;padding:12px;margin:8px 0 16px;border:1px solid #8091ad;border-radius:8px;resize:vertical;overflow-wrap:anywhere}details{width:100%;margin-top:12px}fieldset{width:100%;border:1px solid #8091ad;border-radius:8px;padding:8px 14px 12px}legend{font-weight:600;padding:0 6px}fieldset label{display:block;padding:4px 0;cursor:pointer}summary{cursor:pointer}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #d8911b;outline-offset:3px}@media(max-width:640px){main{margin:16px;padding:22px}}`
 
 // Include the issuer on errors too, as advertised by RFC 9207 metadata.
 func (s *Server) mcpRedirectErr(w http.ResponseWriter, r *http.Request, redirect, state, code, desc string) {
@@ -565,6 +574,32 @@ func (s *Server) mcpValidScopes(scope string) bool {
 		}
 	}
 	return !hasMCPScope(scope, "apps:write") || hasMCPScope(scope, "apps:read")
+}
+
+// narrowMCPScopes applies the consent page's choice: the person may give the
+// assistant less than it asked for, never more.
+func narrowMCPScopes(scope, access string) string {
+	switch access {
+	case "status":
+		return mcpOAuthScope
+	case "read":
+		if hasMCPScope(scope, "apps:read") {
+			return "status:read apps:read"
+		}
+	}
+	return scope
+}
+
+// coversMCPScopes: a client may repeat the scopes it first asked for when the
+// person narrowed them on the consent page; it gets what was approved (the
+// token answer names it), never less than it asks for silently, never more.
+func coversMCPScopes(requested, granted string) bool {
+	for _, v := range strings.Fields(granted) {
+		if !hasMCPScope(requested, v) {
+			return false
+		}
+	}
+	return true
 }
 func (a mcpAuthorization) scopes() string {
 	if a.Scope == "" {
