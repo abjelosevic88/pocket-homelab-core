@@ -587,7 +587,7 @@ umask 022
 
 [ -f "$DIR/docker-compose.yml" ] && cp "$DIR/docker-compose.yml" "$DIR/docker-compose.yml.bak"
 cat >"$DIR/docker-compose.yml" <<'EOF'
-# Pocket Core + its app installer, written by install.sh (https://pockethomelab.com/install.sh).
+# Pocket Core + its app installer, written by install.sh from https://pockethomelab.com/install.sh
 # Settings are in .env; run install.sh again to update. Apps you install live in ./apps.
 services:
   core:
