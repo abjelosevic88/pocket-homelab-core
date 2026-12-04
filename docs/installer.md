@@ -29,8 +29,9 @@ Pocket Box:
 The same choices as flags, for scripts (a new install): `--address pocket|plain`,
 `--cloudflare-token T --cloudflare-domain example.com [--cloudflare-name pocket]`,
 `--bundle essentials,media`, `--apps notes,money`, `--admin-email you@example.com` (the apps make it
-their admin; to install before anyone has an account, the script pins Core's registration key for the
-first start, clears it afterwards and rotates it, so the key in those apps' `.env` is dead) and `--tailscale-key tskey-auth-…`.
+their admin; to install before anyone has an account, the script asks Core for a one-time key per app,
+`pocket-core enrollment-key <slug>`, as the Install button does: the shared registration key never leaves
+Core, and an app whose first try at registering fails still gets in on a later try) and `--tailscale-key tskey-auth-…`.
 
 How the address switch works: the installer agent serves the same address API as the Pocket Box's
 address service on a second socket (`INSTALLER_ADDRESS_SOCKET`, Core's `BOX_ADDRESS`), plus

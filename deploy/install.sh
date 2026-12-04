@@ -495,9 +495,9 @@ else
 fi
 
 # ---- apps to install right away (--bundle, --apps; a new install only) ----
-# Only a Core without data is new: its registration key is chosen here and pinned for the first
-# start, so the installer agent can install the apps before anyone has an account. Afterwards the
-# pin is dropped again (Core keeps the key, and Settings → Box can rotate it).
+# Only a Core without data is new. Each app gets a one-time key for its own slug from Core
+# (pocket-core enrollment-key, as Core's Install button does), so the installer agent can install
+# them before anyone has an account, and Core's shared registration key never leaves Core.
 NEW=1
 [ -n "$(ls -A "$DIR/core/data" 2>/dev/null)" ] && NEW=0
 if [ -n "$BUNDLES" ]; then
@@ -521,7 +521,6 @@ if [ -n "$APPS" ] && [ "$NEW" = 0 ]; then
 	say "Pocket Core is already set up here: add apps in Core (Apps → Install app); --bundle and --apps are for new installs."
 	APPS=""
 fi
-REGKEY=""
 if [ -n "$APPS" ]; then
 	if [ -z "$ADMIN_EMAIL" ] && [ "$YES" != 1 ] && tty_ok; then
 		printf 'Installing Pocket Core with %s.\nThe email you will create your Core account with (the apps make it their admin)%s: ' \
@@ -536,7 +535,6 @@ if [ -n "$APPS" ]; then
 	*@*) ;;
 	*) die "'$ADMIN_EMAIL' does not look like an email address." ;;
 	esac
-	[ -z "$APPS" ] || REGKEY="pcreg_$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')"
 fi
 if [ "$TAILNET" != 1 ] && { [ "$ADDRESS" = pocket ] || [ "$ADDRESS" = cloudflare ]; }; then
 	if [ "$MAC" = 1 ]; then
@@ -580,8 +578,8 @@ INSTALLER_TOKEN=$TOKEN
 INSTALLER_PUBLIC_URL=$APP_URL
 INSTALLER_CADDYFILE=$CADDYFILE
 BOX_ADDRESS=$ADDR_SOCK
-# Set only while install.sh installs the first apps (--bundle, --apps).
-REGISTRATION_KEY=$REGKEY
+# Pins Core's shared registration key; empty = Core keeps its own (Settings → Box).
+REGISTRATION_KEY=
 EOF
 umask 022
 
@@ -866,7 +864,15 @@ if [ -n "$APPS" ]; then
 	wait_agent
 	for a in $(printf '%s' "$APPS" | tr ',' ' '); do
 		printf '  %s ' "$a"
-		job=$(agent /v1/install "{\"slug\":\"$a\",\"registration_key\":\"$REGKEY\",\"admin_email\":\"$ADMIN_EMAIL\"}" 2>&1) || {
+		# A key for this app only, valid 24 h until used: an app whose first try at registering fails
+		# still gets in when it tries again, and the key can't enroll any other app.
+		key=$($DOCKER compose exec -T core pocket-core enrollment-key "$a" 2>>"$LOG" | tr -d '\r' | grep '^pcenr_' | head -n1) || key=""
+		if [ -z "$key" ]; then
+			say "could not make its key (needs Pocket Core 0.55.0 or newer; see $LOG)"
+			FAILED="$FAILED $a"
+			continue
+		fi
+		job=$(agent /v1/install "{\"slug\":\"$a\",\"registration_key\":\"$key\",\"admin_email\":\"$ADMIN_EMAIL\"}" 2>&1) || {
 			say "could not start: $job"
 			FAILED="$FAILED $a"
 			continue
@@ -889,12 +895,6 @@ if [ -n "$APPS" ]; then
 			FAILED="$FAILED $a"
 		fi
 	done
-	# Drop the pin, then rotate: the first apps' .env files hold the pinned key, and the shared key
-	# must not stay usable by apps (it can enroll new apps). Enrolled apps use their own tokens.
-	sedi 's/^REGISTRATION_KEY=.*/REGISTRATION_KEY=/' "$ENV"
-	$DOCKER compose up -d core >>"$LOG" 2>&1
-	wait_core
-	$DOCKER compose exec -T core pocket-core registration-key rotate >/dev/null 2>>"$LOG" || say "  (could not rotate the registration key; do it under Settings)"
 fi
 
 # ---- Tailscale, then the address, when given here (otherwise: in the browser) ----
