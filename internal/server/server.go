@@ -296,6 +296,7 @@ func (s *Server) Router() http.Handler {
 			r.Post("/links/token", s.handleLinkToken)
 			r.Post("/remote/agent-pair", s.handleRemoteAgentPair)
 			r.Get("/links/status", s.handleLinkStatus)
+			r.Get("/links/incoming", s.handleLinkIncoming)
 			r.Get("/homelab", s.handleHomelab) // admins' server-wide read for apps (homelab.go)
 			r.Post("/services/credential", s.handleServiceCredential)
 			r.Put("/links/modes", s.handleReportModes)

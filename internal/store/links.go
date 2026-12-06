@@ -76,6 +76,11 @@ func (s *Store) ListAppLinks(ctx context.Context, appID int64) ([]AppLink, error
 	return s.queryLinks(ctx, "WHERE l.app_id = ?", appID)
 }
 
+// ListLinksTo returns the links apps declared to target (who uses it).
+func (s *Store) ListLinksTo(ctx context.Context, target string) ([]AppLink, error) {
+	return s.queryLinks(ctx, "WHERE l.target_slug = ?", target)
+}
+
 // GetLink loads one link.
 func (s *Store) GetLink(ctx context.Context, id int64) (*AppLink, error) {
 	return s.namedLink(ctx)(scanLink(s.DB.QueryRowContext(ctx, `SELECT `+linkCols+` FROM app_links l JOIN apps a ON a.id = l.app_id WHERE l.id = ?`, id)))

@@ -331,6 +331,40 @@ func (s *Server) handleLinkStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// handleLinkIncoming answers an app which apps declared a link to it (with
+// ?scope=, only for that scope) and how each stands for the person: Pocket AI
+// lists the apps that may ask it for text, so a person can give each its own
+// default model before the app has ever asked.
+func (s *Server) handleLinkIncoming(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	caller := principalFrom(ctx)
+	if caller.App == nil {
+		writeErr(w, http.StatusForbidden, "apps only")
+		return
+	}
+	u, err := s.linkPerson(ctx, r.URL.Query().Get("user"))
+	if err != nil {
+		writeJSON(w, http.StatusOK, []any{})
+		return
+	}
+	scope := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("scope")))
+	links, err := s.store.ListLinksTo(ctx, caller.App.Slug)
+	if err != nil {
+		s.fail(w, err, "links")
+		return
+	}
+	out := []map[string]any{}
+	for i := range links {
+		l := &links[i]
+		if scope != "" && l.Scope != scope {
+			continue
+		}
+		st := s.linkState(ctx, l, u)
+		out = append(out, map[string]any{"app": l.AppSlug, "name": l.AppName, "scope": l.Scope, "state": st, "on": st == linkOn, "detail": linkStateText[st]})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // linkTarget is what an app that found another through a rule needs to show
 // it and to talk to it: its name, icon, addresses and what its manifest says
 // about its capabilities. Nil for a service or an app that is not registered.
