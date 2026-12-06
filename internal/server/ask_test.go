@@ -55,13 +55,16 @@ func TestAskSessionSourceAndRevocation(t *testing.T) {
 		{"POST", "/api/v1/ask/threads", `{"text":"hello","source":{"app":"unknown","url":"https://unknown.test/"}}`, oauthTestOrigin, true, 403},
 		{"POST", "/api/v1/ask/threads", `{"text":"hello","source":{"app":"notes","url":"https://notes.test/notes/1"}}`, oauthTestOrigin, true, 200},
 		{"POST", "/api/v1/ask/threads/00000000-0000-0000-0000-000000000001/fork", `{}`, oauthTestOrigin, true, 404},
+		{"GET", "/api/v1/ask/models", "", "", true, 200},
+		{"POST", "/api/v1/ask/models", `{}`, oauthTestOrigin, true, 405},
+		{"GET", "/api/v1/ask/models/x", "", "", true, 404},
 	} {
 		res, body := f.request(tc.method, tc.path, tc.body, tc.origin, tc.cookie)
 		if res.StatusCode != tc.want {
 			t.Fatalf("%s %s: %d %s", tc.method, tc.path, res.StatusCode, body)
 		}
 	}
-	if calls != 2 {
+	if calls != 3 {
 		t.Fatalf("unexpected upstream calls %d", calls)
 	}
 	_, body := f.request("GET", "/api/v1/ask/status", "", "", true)

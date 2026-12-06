@@ -44,6 +44,7 @@ func (s *Server) askRoutes(r chi.Router) {
 			r.Use(s.askAuth)
 			r.Get("/status", s.handleAskStatus)
 			r.Post("/connect", s.handleAskConnect)
+			r.Get("/models", s.handleAskProxy)
 			r.HandleFunc("/threads", s.handleAskProxy)
 			r.HandleFunc("/threads/*", s.handleAskProxy)
 		})
@@ -240,7 +241,8 @@ func (s *Server) handleAskConnect(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-var askProxyPath = regexp.MustCompile(`^/threads(/[a-f0-9-]{36}(/messages|/interrupt|/requests/[A-Za-z0-9_-]{1,160})?)?$`)
+// /models: the models Ask may run on (every engine Pocket AI has signed in).
+var askProxyPath = regexp.MustCompile(`^(/models|/threads(/[a-f0-9-]{36}(/messages|/interrupt|/requests/[A-Za-z0-9_-]{1,160})?)?)$`)
 
 func (s *Server) handleAskProxy(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/ask")
