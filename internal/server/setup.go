@@ -406,7 +406,7 @@ func (s *Server) isRegistered(slug string) bool {
 // the nightly updates) still holds the agent.
 func (s *Server) startSetupInstall(u *store.User, it *setupItem) (*installJob, error) {
 	for try := 0; ; try++ {
-		j, err := s.startInstall(s.ctx, u, it.Slug, it.Name, "")
+		j, err := s.startInstall(s.ctx, u, it.Slug, it.Name, "", nil)
 		var ie *installer.Error
 		if err == nil || try >= 90 || !errors.As(err, &ie) || ie.Status != http.StatusConflict {
 			return j, err

@@ -20,7 +20,10 @@ export interface Release {
   available?: boolean; running?: string; updatable?: boolean; update_note?: string
   archive?: { name: string; saved_at: string }
   kind?: 'binary' // runs as a program on the machine and updates itself (Pocket AI)
+  options?: InstallOption[] // questions the install asks first (Photos: where the photos live)
 }
+export interface InstallChoice { value: string; label: string; text: string; facts?: string[]; profiles: string[] }
+export interface InstallOption { key: string; label: string; help?: string; default: string; choices: InstallChoice[] }
 interface Catalog {
   status: { owner: string; apps_dir: string; archive_dir: string; public_url: string; proxy: boolean; source?: string; source_url?: string; platform?: string }
   apps: Release[]; running_job?: string
@@ -67,6 +70,36 @@ export function newer(a?: string, b?: string) {
   if (x.length !== 3 || y.length !== 3 || [...x, ...y].some(isNaN)) return false
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]
   return false
+}
+
+/** The app's install questions as cards (installer/options.go). */
+function InstallOptions({ app, answers, onAnswer }: { app: Release; answers: Record<string, string>; onAnswer: (key: string, value: string) => void }) {
+  return (
+    <div className="stack tight inst-ask">
+      {(app.options || []).map(o => {
+        const picked = answers[o.key] ?? o.default
+        return (
+          <div key={o.key} className="stack tight">
+            <b className="small">{o.label}</b>
+            <div className="stack tight" role="radiogroup" aria-label={o.label}>
+              {o.choices.map(c => (
+                <label key={c.value} className={`address-choice ${picked === c.value ? 'on' : ''}`}>
+                  <input type="radio" name={`opt-${app.slug}-${o.key}`} checked={picked === c.value} onChange={() => onAnswer(o.key, c.value)} />
+                  <span className="grow">
+                    <b>{c.label}</b>{c.value === o.default && <span className="badge">Default</span>}
+                    <span className="address-text">{c.text}</span>
+                    {c.facts?.length ? <span className="address-facts">{c.facts.map(f => <span key={f}><Icon name="check" size={11} />{f}</span>)}</span> : null}
+                  </span>
+                  <span className="address-radio" aria-hidden="true" />
+                </label>
+              ))}
+            </div>
+            {o.help && <p className="muted small" style={{ margin: 0 }}>{o.help}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 /** What the app asks of the server, shown before Install. */
@@ -117,6 +150,8 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
   const [jobId, setJobId] = useState<string | null>(null)
   const [starting, setStarting] = useState('')
   const [fresh, setFresh] = useState<Record<string, boolean>>({}) // slugs to install without their archived data
+  const [asking, setAsking] = useState<string | null>(null) // the app whose install questions are open
+  const [answers, setAnswers] = useState<Record<string, Record<string, string>>>({})
   const load = async (refresh = false) => {
     setRefreshing(refresh)
     try { setCat(await api.get<Catalog>(`${V1}/installer${refresh ? '?refresh=1' : ''}`)); setErr('') } catch (e) { setErr(errMsg(e)) }
@@ -132,7 +167,11 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
   const install = async (a: Release) => {
     setStarting(a.slug)
     const restore_from = a.archive && !fresh[a.slug] ? a.archive.name : undefined
-    try { const j = await api.post<InstallJob>(`${V1}/installer/install`, { slug: a.slug, name: a.name, restore_from }); setJobId(j.id) } catch (e) { setErr(errMsg(e)) }
+    // A restore keeps the settings it had; otherwise the app's questions come first.
+    const asks = !restore_from && !!a.options?.length
+    if (asks && asking !== a.slug) { setAsking(a.slug); setStarting(''); return }
+    const options = asks ? Object.fromEntries(a.options!.map(o => [o.key, answers[a.slug]?.[o.key] ?? o.default])) : undefined
+    try { const j = await api.post<InstallJob>(`${V1}/installer/install`, { slug: a.slug, name: a.name, restore_from, options }); setAsking(null); setJobId(j.id) } catch (e) { setErr(errMsg(e)) }
     setStarting('')
   }
   const update = async (a: Release) => {
@@ -190,8 +229,10 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
             {list.map(a => {
               const late = behind(a)
               const off = a.available === false
+              const ask = asking === a.slug && !a.installed
               return (
-                <div key={a.slug} className={`inst-row${a.installed && !late ? ' done' : ''}`}>
+                <div key={a.slug} className={ask ? 'inst-asking' : undefined}>
+                <div className={`inst-row${a.installed && !late ? ' done' : ''}`}>
                   <ReleaseIcon slug={a.slug} name={a.name} icon={a.icon} />
                   <div className="grow">
                     <div className="row wrap" style={{ gap: 6 }}>
@@ -217,7 +258,16 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
                     : a.kind === 'binary' ? <a className="btn sm" href={a.page || `${a.repo_url}/releases/latest`} target="_blank" rel="noreferrer"><Icon name="download" size={14} />Get it</a>
                     : a.present ? <span className="pill" title={`A container named ${a.container} already exists on the server but is not registered here. Start it with CORE_URL and the registration key, or remove it first.`}>Container exists</span>
                     : off ? <span className="pill" title={`Built for ${(a.platforms || []).join(', ')}`}>Not for {cat?.status.platform || 'this server'}</span>
+                    : ask ? <button type="button" className="btn sm" onClick={() => setAsking(null)}>Cancel</button>
                     : <button type="button" className="btn primary sm" disabled={!!starting} onClick={() => install(a)}>{starting === a.slug ? <Spinner /> : <Icon name="download" size={14} />}Install</button>}
+                </div>
+                {ask && <div className="inst-ask-body">
+                  <InstallOptions app={a} answers={answers[a.slug] || {}} onAnswer={(k, v) => setAnswers(x => ({ ...x, [a.slug]: { ...x[a.slug], [k]: v } }))} />
+                  <div className="row" style={{ justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn" onClick={() => setAsking(null)}>Cancel</button>
+                    <button type="button" className="btn primary" disabled={!!starting} onClick={() => install(a)}>{starting === a.slug ? <Spinner /> : <Icon name="download" size={14} />}Install {shortName(a.name)}</button>
+                  </div>
+                </div>}
                 </div>
               )
             })}

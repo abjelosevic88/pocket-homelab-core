@@ -101,6 +101,9 @@ type PlanInput struct {
 	NextPort        func() (int, error) // hands out free host ports
 	DockerGID       string
 	Now             time.Time
+	// Options are the install's answers to the app's questions (options.go): each goes into .env and
+	// they pick COMPOSE_PROFILES. Nil = none asked (the release's sample .env decides, as always).
+	Options map[string]string
 }
 
 // BuildPlan turns the repo's sample docker-compose.yml into this server's:
@@ -108,6 +111,10 @@ type PlanInput struct {
 // variables so the app registers itself on its first start.
 func BuildPlan(in PlanInput) (*Plan, error) {
 	rel := in.Release
+	optEnv, optProfiles, err := ResolveOptions(rel.Slug, in.Options)
+	if err != nil {
+		return nil, err
+	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(rel.compose, &doc); err != nil {
 		return nil, fmt.Errorf("docker-compose.yml: %w", err)
@@ -253,7 +260,24 @@ func BuildPlan(in PlanInput) (*Plan, error) {
 		}
 		have[v] = true
 	}
+	if optEnv != nil {
+		for _, e := range optEnv {
+			setEnvVar(&p.Env, e.Key, e.Value)
+		}
+		setEnvVar(&p.Env, "COMPOSE_PROFILES", strings.Join(optProfiles, ","))
+	}
 	return p, nil
+}
+
+// setEnvVar replaces key's value in env, or adds it at the end.
+func setEnvVar(env *[]envVar, key, val string) {
+	for i := range *env {
+		if (*env)[i].Key == key {
+			(*env)[i].Value = val
+			return
+		}
+	}
+	*env = append(*env, envVar{key, val})
 }
 
 func (p *Plan) envFile() []byte {

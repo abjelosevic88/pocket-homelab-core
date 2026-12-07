@@ -156,6 +156,9 @@ func (s *Server) handleInstallerCatalog(w http.ResponseWriter, r *http.Request) 
 			"category": rel.Category, "icon": rel.Icon, "page": rel.Page, "digest": rel.Digest, "platforms": rel.Platforms,
 			"requires": rel.Requires, "available": rel.Available, "running": rel.Running, "updatable": rel.Updatable,
 			"update_note": rel.UpdateNote, "archive": rel.Archive, "kind": rel.Kind}
+		if opts := installer.OptionsFor(rel.Slug); len(opts) > 0 && rel.Kind == "" {
+			item["options"] = opts // asked before Install (installer/options.go)
+		}
 		if a := have[rel.Slug]; a != nil {
 			item["installed"], item["name"], item["installed_version"] = true, a.Name, a.Version
 		}
@@ -212,9 +215,19 @@ func (s *Server) handleInstallApp(w http.ResponseWriter, r *http.Request) {
 		Slug        string `json:"slug"`
 		Name        string `json:"name"`         // the catalog's, for apps this Core does not know yet
 		RestoreFrom string `json:"restore_from"` // an archived folder whose data the install takes over
+		// Options answer the app's install questions (installer/options.go); a restore keeps the
+		// settings it had, so they don't apply then.
+		Options map[string]string `json:"options"`
 	}
 	if err := decode(r, &in); err != nil || !slugRe.MatchString(in.Slug) {
 		writeErr(w, http.StatusBadRequest, "slug is required")
+		return
+	}
+	if in.RestoreFrom != "" {
+		in.Options = nil
+	}
+	if _, _, err := installer.ResolveOptions(in.Slug, in.Options); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	u := userFrom(r.Context())
@@ -222,7 +235,7 @@ func (s *Server) handleInstallApp(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "sign in first")
 		return
 	}
-	j, err := s.startInstall(r.Context(), u, in.Slug, in.Name, in.RestoreFrom)
+	j, err := s.startInstall(r.Context(), u, in.Slug, in.Name, in.RestoreFrom, in.Options)
 	if err != nil {
 		s.installerErr(w, err)
 		return
@@ -231,7 +244,7 @@ func (s *Server) handleInstallApp(w http.ResponseWriter, r *http.Request) {
 }
 
 // startInstall asks the agent to install one app for u (who becomes its admin) and follows the job.
-func (s *Server) startInstall(ctx context.Context, u *store.User, slug, catalogName, restoreFrom string) (*installJob, error) {
+func (s *Server) startInstall(ctx context.Context, u *store.User, slug, catalogName, restoreFrom string, options map[string]string) (*installJob, error) {
 	if _, err := s.store.GetAppBySlug(ctx, slug); err == nil {
 		return nil, &installer.Error{Status: http.StatusConflict, Msg: appName(slug) + " is already registered here"}
 	}
@@ -251,7 +264,7 @@ func (s *Server) startInstall(ctx context.Context, u *store.User, slug, catalogN
 		return nil, err
 	}
 	aj, err := s.inst.Install(ctx, installer.InstallRequest{Slug: slug, Name: name, RegistrationKey: key,
-		AdminEmail: u.Email, AdminName: u.Name, Reserved: reserved, RestoreFrom: restoreFrom})
+		AdminEmail: u.Email, AdminName: u.Name, Reserved: reserved, RestoreFrom: restoreFrom, Options: options})
 	if err != nil {
 		return nil, err
 	}

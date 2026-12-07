@@ -37,6 +37,9 @@ type InstallRequest struct {
 	// RestoreFrom names an archived folder of this app (see Release.Archive)
 	// whose data and secrets the new install takes over.
 	RestoreFrom string `json:"restore_from,omitempty"`
+	// Options answer the app's install questions (options.go: Photos' LIBRARY_DRIVER). Ignored with
+	// RestoreFrom: a restored app keeps the settings it had.
+	Options map[string]string `json:"options,omitempty"`
 }
 
 // UpdateRequest asks the agent to move an installed app to the catalog's
@@ -205,6 +208,13 @@ func (a *Agent) Handler() http.Handler {
 			writeErr(w, http.StatusBadRequest, "slug, registration_key and admin_email are required")
 			return
 		}
+		if req.RestoreFrom != "" {
+			req.Options = nil
+		}
+		if _, _, err := ResolveOptions(req.Slug, req.Options); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		a.start(w, "install", req.Slug, func(ctx context.Context, j *Job) error { return a.install(ctx, j, req) })
 	})
 	mux.HandleFunc("POST /v1/update", func(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +241,8 @@ func (a *Agent) Handler() http.Handler {
 		}
 		a.start(w, "uninstall", req.Slug, func(ctx context.Context, j *Job) error { return a.uninstall(ctx, j, req) })
 	})
-	a.opsRoutes(mux) // restart, logs, resources (ops.go)
+	a.opsRoutes(mux)   // restart, logs, resources (ops.go)
+	a.addonRoutes(mux) // add-ons on demand (addon.go)
 	mux.HandleFunc("GET /v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		j, ok := a.jobs[r.PathValue("id")]
@@ -295,9 +306,19 @@ func (a *Agent) start(w http.ResponseWriter, kind, slug string, fn func(context.
 // run starts a job. Exclusive jobs (install, update, removal) hold the work lock: one at a time. Any
 // job refuses while another one for the same app still runs (a restart in the middle of an update).
 func (a *Agent) run(w http.ResponseWriter, kind, slug string, exclusive bool, fn func(context.Context, *Job) error) {
-	if exclusive && !a.work.TryLock() {
-		writeErr(w, http.StatusConflict, "another install or removal is still running")
+	snap, status, err := a.launch(kind, slug, exclusive, fn)
+	if err != nil {
+		writeErr(w, status, err.Error())
 		return
+	}
+	writeJSON(w, http.StatusAccepted, snap)
+}
+
+// launch starts a job in the background and returns its first snapshot, or why it can't start
+// (with the HTTP status to say it with).
+func (a *Agent) launch(kind, slug string, exclusive bool, fn func(context.Context, *Job) error) (Job, int, error) {
+	if exclusive && !a.work.TryLock() {
+		return Job{}, http.StatusConflict, errors.New("another install or removal is still running")
 	}
 	unlock := func() {
 		if exclusive {
@@ -312,8 +333,7 @@ func (a *Agent) run(w http.ResponseWriter, kind, slug string, exclusive bool, fn
 		if other.Slug == slug && other.State == "running" {
 			a.mu.Unlock()
 			unlock()
-			writeErr(w, http.StatusConflict, "something else is being done to "+displayName(slug)+" right now")
-			return
+			return Job{}, http.StatusConflict, errors.New("something else is being done to " + displayName(slug) + " right now")
 		}
 	}
 	for k, old := range a.jobs { // keep a day of history
@@ -344,7 +364,7 @@ func (a *Agent) run(w http.ResponseWriter, kind, slug string, exclusive bool, fn
 		a.mu.Unlock()
 		a.log.Info("installer job finished", "kind", kind, "slug", slug, "state", j.State, "err", err)
 	}()
-	writeJSON(w, http.StatusAccepted, snap)
+	return snap, http.StatusAccepted, nil
 }
 
 func (a *Agent) logf(j *Job, format string, args ...any) {
@@ -425,7 +445,8 @@ func (a *Agent) install(ctx context.Context, j *Job, req InstallRequest) error {
 	_, zerr := os.Stat("/usr/share/zoneinfo")
 	plan, err := BuildPlan(PlanInput{Release: rel, Name: req.Name, PublicURL: a.cfg.publicURL(rel.Slug), CoreURL: a.cfg.CoreURL,
 		RegistrationKey: req.RegistrationKey, AdminEmail: req.AdminEmail, AdminName: req.AdminName, TZ: a.cfg.TZ,
-		Zoneinfo: zerr == nil, NextPort: next, DockerGID: firstNonEmpty(a.cfg.DockerGID, dockerGID()), Now: time.Now()})
+		Zoneinfo: zerr == nil, NextPort: next, DockerGID: firstNonEmpty(a.cfg.DockerGID, dockerGID()), Now: time.Now(),
+		Options: req.Options})
 	if err != nil {
 		return err
 	}

@@ -129,3 +129,16 @@ func (c *Client) Resources(ctx context.Context) (*Resources, error) {
 	var r Resources
 	return &r, c.do(ctx, http.MethodGet, "/v1/resources", nil, &r)
 }
+
+// Addon asks the agent to switch an app's add-on on or off (in the background).
+func (c *Client) Addon(ctx context.Context, req AddonRequest) (*AddonState, error) {
+	var st AddonState
+	return &st, c.do(ctx, http.MethodPost, "/v1/addon", req, &st)
+}
+
+// AddonStatus is where an app's add-on stands.
+func (c *Client) AddonStatus(ctx context.Context, slug, addon, profile, appURL string) (*AddonState, error) {
+	var st AddonState
+	q := url.Values{"slug": {slug}, "addon": {addon}, "profile": {profile}, "url": {appURL}}
+	return &st, c.do(ctx, http.MethodGet, "/v1/addon?"+q.Encode(), nil, &st)
+}

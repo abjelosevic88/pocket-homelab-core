@@ -168,6 +168,8 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
   const [removing, setRemoving] = useState(false)
   const admin = user?.role === 'admin'
   const { data, loading, error, reload } = useAsync(() => api.get<Detail>(`${V1}/apps/${slug}`), [slug])
+  // Optional parts Core switched on for the app when it asked (Photos' bundled Immich).
+  const { data: addons } = useAsync(() => admin ? api.get<{ addons: { addon: string; label: string; state: string; message: string }[] }>(`${V1}/apps/${slug}/addons`).catch(() => null) : Promise.resolve(null), [slug, admin])
   const [edit, setEdit] = useState(false)
   const [confirm, setConfirm] = useState<'delete' | 'rotate' | 'enroll' | null>(null)
   const [newToken, setNewToken] = useState('')
@@ -192,6 +194,7 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
             {a.custom_name && <><dt>App's own name</dt><dd>{a.app_name}</dd></>}
             <dt>Status</dt><dd>{a.status}{a.last_error && <span className="bad"> — {a.last_error}</span>}</dd>
             <dt>Version</dt><dd>{a.version || '—'}</dd>
+            {addons?.addons.some(x => x.state && x.state !== 'absent') && <><dt>Add-ons</dt><dd>{addons.addons.filter(x => x.state && x.state !== 'absent').map(x => <span key={x.addon} title={x.message}>{x.label}{x.state === 'ready' ? ' (on)' : ` (${x.state})`}</span>).reduce<React.ReactNode[]>((acc, el, i) => i ? [...acc, ', ', el] : [el], [])}</dd></>}
             <dt>URL</dt><dd className="mono">{a.url}</dd>
             <dt>Public URL</dt><dd className="mono">{a.public_url || <span className="muted">same as URL</span>}</dd>
             <dt>Health</dt><dd className="mono">{a.health_path}</dd>

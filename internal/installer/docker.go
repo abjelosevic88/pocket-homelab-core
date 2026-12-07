@@ -60,11 +60,12 @@ func lastLines(s string, n int) string {
 
 // container is the part of `docker inspect` the agent needs.
 type container struct {
-	Name   string
-	Ports  []int
-	Host   bool // network_mode host
-	Env    map[string]string
-	Labels map[string]string
+	Name    string
+	Ports   []int
+	Host    bool // network_mode host
+	Running bool
+	Env     map[string]string
+	Labels  map[string]string
 }
 
 func (c *container) project() (name, dir string, files []string) {
@@ -91,6 +92,7 @@ func (d *Docker) containers(ctx context.Context) ([]container, error) {
 	}
 	var raw []struct {
 		Name       string
+		State      struct{ Running bool }
 		HostConfig struct {
 			NetworkMode  string
 			PortBindings map[string][]struct{ HostPort string }
@@ -105,7 +107,7 @@ func (d *Docker) containers(ctx context.Context) ([]container, error) {
 	}
 	cs := make([]container, 0, len(raw))
 	for _, r := range raw {
-		c := container{Name: strings.TrimPrefix(r.Name, "/"), Host: r.HostConfig.NetworkMode == "host", Labels: r.Config.Labels, Env: map[string]string{}}
+		c := container{Name: strings.TrimPrefix(r.Name, "/"), Host: r.HostConfig.NetworkMode == "host", Running: r.State.Running, Labels: r.Config.Labels, Env: map[string]string{}}
 		for _, bs := range r.HostConfig.PortBindings {
 			for _, b := range bs {
 				if p, err := strconv.Atoi(b.HostPort); err == nil {

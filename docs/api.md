@@ -40,6 +40,8 @@ See [MCP setup, tools and examples](mcp.md).
 | GET | `/people` | admin, app | `[{email, name}]` of every active account, for share pickers (nothing else about anyone) |
 | PUT/DELETE | `/apps/{slug}` | admin | edit descriptive fields / remove (cascades to service, webhooks, OIDC client) |
 | POST | `/apps/{slug}/rotate` · `/apps/{slug}/check` | admin | new token (shown once) / health check now |
+| GET/POST | `/apps/self/addons/{name}` | app token | an add-on Core declared for the app: `POST {"enable": bool}` → `202 {addon, state, message}`, `GET` → where it stands; see [installer](installer.md#add-ons-on-demand) |
+| GET | `/apps/{slug}/addons` | admin | the app's declared add-ons and their state |
 
 ## App links
 

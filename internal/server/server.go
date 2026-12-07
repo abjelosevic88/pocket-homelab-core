@@ -302,6 +302,8 @@ func (s *Server) Router() http.Handler {
 			r.Put("/links/modes", s.handleReportModes)
 			r.Get("/apps/self/update", s.handleSelfUpdateCheck)
 			r.Post("/apps/self/update", s.handleSelfUpdateReport)
+			r.Get("/apps/self/addons/{name}", s.handleSelfAddonStatus) // addons.go
+			r.Post("/apps/self/addons/{name}", s.handleSelfAddonSwitch)
 			r.Get("/me/links", s.handleMyLinks)
 			r.Put("/me/links/{id}", s.handleUpdateMyLink)
 			s.refsRoutes(r) // apps: /refs (refs.go)
@@ -386,6 +388,7 @@ func (s *Server) Router() http.Handler {
 				r.Post("/apps/{slug}/upgrade", s.handleUpgradeApp)
 				r.Post("/apps/{slug}/restart", s.handleRestartApp) // ops.go
 				r.Get("/apps/{slug}/logs", s.handleAppLogs)
+				r.Get("/apps/{slug}/addons", s.handleAppAddons) // addons.go
 				r.Get("/installer", s.handleInstallerCatalog)
 				r.Get("/installer/status", s.handleInstallerStatus)
 				r.Get("/installer/progress", s.handleInstallProgress)

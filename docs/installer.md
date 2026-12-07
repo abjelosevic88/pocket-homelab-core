@@ -116,6 +116,56 @@ containers — shown as chips before Install), the name, category, icon and web 
 5. Core waits for the app's first start: registering creates its service entry (paired phones get it),
    its *Sign in with Pocket Core* client and its app links (approved on first registration).
 
+## Install options
+
+A few apps ask a question before Install; Core declares them per slug in
+`internal/installer/options.go` (`OptionsFor`). Pocket Photos asks **Where your photos live**
+(`LIBRARY_DRIVER`, default `native`):
+
+| Choice | Value | Compose profiles |
+|---|---|---|
+| Pocket library (built in, no extra containers) | `native` | none |
+| Immich, installed with Photos | `immich-bundled` | `immich` |
+| Immich I already run | `immich-external` | none |
+
+The catalog (`GET /api/v1/installer`) lists an app's questions as `options: [{key, label, help, default,
+choices: [{value, label, text, facts, profiles}]}]`; Install shows them as cards before it starts and
+sends `POST /api/v1/installer/install {slug, options: {"LIBRARY_DRIVER": "immich-bundled"}}`, which reaches
+the agent as `POST /v1/install {…, "options": {…}}`. Values are checked against the choices (400
+otherwise; a missing answer takes the default). Each answer is written to the app's `.env`
+(`LIBRARY_DRIVER=…`) and `COMPOSE_PROFILES` is set from the chosen choice's profiles, replacing what the
+release's sample `.env` says. Without `options` an install does exactly what it always did (the sample
+`.env` decides: Photos then starts its bundled Immich). A restore (`restore_from`) ignores options: the
+app keeps the settings it had.
+
+## Add-ons on demand
+
+An app may ask Core to switch on (or off) an optional part of its stack that Core declared for it
+(`AddonsFor` in `options.go`): Pocket Photos' `immich` add-on is the compose profile `immich` plus
+`IMMICH_URL=http://immich-server:2283` and `IMMICH_BUNDLED=auto` in `.env` when switched on. The app
+asks with its own token (SDK `RequestAddon` / `AddonStatus`):
+
+- `POST /api/v1/apps/self/addons/{name} {"enable": true|false}` → `202 {"addon", "state", "message"}`
+- `GET /api/v1/apps/self/addons/{name}` → `200 {"addon", "state", "message"}`
+
+`state` is `installing`, `removing`, `ready`, `absent` or `failed`. An add-on Core doesn't declare for the
+calling app answers `404` with `addon` set (a Core without these routes answers a plain 404, which the
+SDK returns as `ErrAddonsUnsupported`). Refusals (no agent, installs switched off, another job for the
+app) carry the same shape with `state: failed`. Admins see the add-ons that are on in the app's page
+(`GET /api/v1/apps/{slug}/addons`).
+
+Core passes it to the agent as `POST /v1/addon {"slug", "addon", "enable", "profile", "env", "url"}` /
+`GET /v1/addon?slug=&addon=[&profile=&url=]` (a Pocket Box's agent answers the same shape). The agent finds
+the app's folder like Restart does, edits its `.env` (`COMPOSE_PROFILES` plus the add-on's lines, every
+other line kept) and, as a job of its own (one at a time with installs), runs `docker compose pull` +
+`up -d` with a clean environment, which recreates the app with the new `.env` (a restart wouldn't), then
+waits for the app's `/healthz`. Switching off drops the profile, removes the profile's containers
+(`--profile <p> rm --stop --force <services>`; compose doesn't count them as orphans) and runs
+`up -d --remove-orphans`; the `.env` lines stay and **volumes and folders are never deleted**. The last
+answer per add-on is kept in the app's folder (`.pocket-addons.json`); `GET` reports a switch on its
+way, a failure of the last 15 minutes, else what the folder shows (the profile in `.env` and its
+containers running), so it says something sensible after Core or the agent restarted.
+
 ## Bringing back a removed app's data
 
 Remove never deletes data: the app's folder goes to the archive whole. When you install that app
@@ -302,12 +352,14 @@ The socket is mode 600, so Core's container user must have the agent's uid (1000
 | Core (admins) | Agent | |
 |---|---|---|
 | `GET /api/v1/installer[?refresh=1]` | `GET /v1/status`, `GET /v1/catalog` | releases + which are registered here |
-| `POST /api/v1/installer/install {slug}` | `POST /v1/install` | starts a job |
+| `POST /api/v1/installer/install {slug, options?}` | `POST /v1/install` | starts a job |
 | `POST /api/v1/apps/{slug}/upgrade` | `POST /v1/update` | starts a job: move to the catalog's newest release |
 | `POST /api/v1/apps/{slug}/uninstall` | `POST /v1/uninstall` | starts a job |
 | `POST /api/v1/apps/{slug}/restart` | `POST /v1/restart {slug, url}` | starts a job: `docker compose restart` of the app's own project (else `docker restart` of its container), then waits for `/healthz` |
 | `GET /api/v1/apps/{slug}/logs?lines=N` | `GET /v1/logs?slug&url&lines` | `{source, lines, truncated}`: `docker compose logs --timestamps --tail N` (≤ 2000 lines, 1 MB) |
 | `GET /api/v1/system` (`host`) | `GET /v1/resources` | the apps folder's disk and memory per app (`docker stats --no-stream`, kept 10 s) |
+| `POST /api/v1/apps/self/addons/{name}` (the app's token) | `POST /v1/addon` | starts a job: switch an add-on on/off (see Add-ons on demand) |
+| `GET /api/v1/apps/self/addons/{name}`, `GET /api/v1/apps/{slug}/addons` | `GET /v1/addon` | where an add-on stands |
 | `GET /api/v1/installer/jobs/{id}` | `GET /v1/jobs/{id}` | `state` running/done/failed, `log`, `result` (dir, archive, port, warnings), `open_url` |
 
 One install, update or removal runs at a time (409 otherwise); a restart runs next to them, but never

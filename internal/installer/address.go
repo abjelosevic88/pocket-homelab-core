@@ -53,7 +53,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -166,49 +165,14 @@ func writeJSONFile(path string, v any, mode os.FileMode) error {
 
 func (ad *Address) envPath() string { return filepath.Join(ad.cfg.Dir, ".env") }
 
-func (ad *Address) envGet(key string) string {
-	v := ""
-	for _, line := range strings.Split(readFile(ad.envPath()), "\n") {
-		if k, val, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == key {
-			v = strings.TrimSpace(val)
-		}
-	}
-	return v
-}
+func (ad *Address) envGet(key string) string { return envFileGet(ad.envPath(), key) }
 
 // envSet changes (or adds) keys in .env and keeps everything else as it is.
 func (ad *Address) envSet(kv map[string]string) error {
-	path := ad.envPath()
-	fi, err := os.Stat(path)
-	if err != nil {
+	if _, err := os.Stat(ad.envPath()); err != nil {
 		return err
 	}
-	lines := strings.Split(strings.TrimRight(readFile(path), "\n"), "\n")
-	done := map[string]bool{}
-	for i, line := range lines {
-		if k, _, ok := strings.Cut(line, "="); ok {
-			k = strings.TrimSpace(k)
-			if v, want := kv[k]; want {
-				lines[i] = k + "=" + v
-				done[k] = true
-			}
-		}
-	}
-	keys := make([]string, 0, len(kv))
-	for k := range kv {
-		if !done[k] {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		lines = append(lines, k+"="+kv[k])
-	}
-	if err := writeFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"), fi.Mode().Perm()); err != nil {
-		return err
-	}
-	ad.ag.cfg.FilesOwner.chown(path)
-	return nil
+	return envFileSet(ad.envPath(), kv, ad.ag.cfg.FilesOwner)
 }
 
 // ---- the choice and how far it got ----
