@@ -122,20 +122,24 @@ func (b *builder) review() {
 func (b *builder) projects() {
 	b.read("projects", "summary", "Get your open, overdue and due-soon issues, in-progress counts, current cycles and projects that need attention in one call.", "/dashboard", "")
 	b.read("projects", "teams", "List the teams you are on with their workflow states, labels and members (use their names/ids when creating or updating issues).", "/teams", "")
-	b.read("projects", "issues", "Find issues. team = team key (WEB); status = open, done, started, backlog or triage; assignee_id = me or a numeric id; cycle = current or next; due = overdue, today, week or none; q = words or an identifier like WEB-12.", "/issues", "team status assignee_id priority project_id cycle due label_id q sort limit offset")
-	b.read("projects", "get_issue", "Read one issue by numeric id with its sub-issues, relations, attachments, comments and history.", "/issues/{id}", "")
+	b.read("projects", "issues", "Find issues. team = team key (WEB); status = open, done, started, backlog or triage; assignee_id = me or a numeric id; cycle = current or next; due = overdue, today, week or none; epic = an epic's identifier (its issues) or none; kind = epic (only epics) or issue (no epics); q = words or an identifier like WEB-12.", "/issues", "team status assignee_id priority project_id cycle due label_id epic kind q sort limit offset")
+	b.read("projects", "get_issue", "Read one issue by numeric id with its sub-issues, relations, attachments, comments and history; for an epic (is_epic) also its issues (epic_issues), for an issue in one its epic.", "/issues/{id}", "")
 	b.read("projects", "attachment", "Open a file attached to an issue (id = the attachment's number: an attachment id from pocket_projects_get_issue, or N in a /api/v1/attachments/N/file link in a description or comment, e.g. a pasted screenshot). Pictures come back as an image you can look at (large ones scaled to 1568 px), text files as text; other kinds (PDF, archives) only by name, type and size.", "/attachments/{id}/file", "").FileResponse = true
-	issue := textFields("team title description state assignee due_date cycle parent_id").integers("priority project_id milestone_id").numbers("estimate").strings("labels")
+	issue := textFields("team title description state assignee due_date cycle parent_id epic").integers("priority project_id milestone_id").numbers("estimate").strings("labels").booleans("is_epic")
 	issue["team"].(map[string]any)["description"] = "Team key, e.g. WEB (from pocket_projects_teams). Required when you are on several teams."
 	issue["state"].(map[string]any)["description"] = "A workflow state name of the team (e.g. In Progress) or a type: backlog, unstarted, started, completed, canceled."
 	issue["assignee"].(map[string]any)["description"] = "me, none, an email or an @name of a team member."
 	issue["priority"].(map[string]any)["description"] = "0 none, 1 urgent, 2 high, 3 medium, 4 low."
 	issue["cycle"].(map[string]any)["description"] = "current, next or none."
 	issue["labels"].(map[string]any)["description"] = "Label names; missing ones are created on the team."
+	issue["epic"].(map[string]any)["description"] = "The identifier of an epic of the same team (like WEB-40) to put the issue into; none takes it out."
+	issue["is_epic"].(map[string]any)["description"] = "true makes it an epic: an issue that holds other issues of its team (one bigger piece of work). Making an existing issue an epic turns its sub-issues into the epic's issues."
 	b.write("projects", "create_issue", "Create an issue in a team (it gets an identifier like WEB-13). Dates are YYYY-MM-DD.", "POST", "/issues", issue, "title")
-	upd := textFields("title description state assignee due_date cycle parent_id").integers("priority project_id milestone_id").numbers("estimate").strings("labels").
+	upd := textFields("title description state assignee due_date cycle parent_id epic").integers("priority project_id milestone_id").numbers("estimate").strings("labels").booleans("is_epic").
 		field("add_label_ids", arraySchema(map[string]any{"type": "integer"})).field("remove_label_ids", arraySchema(map[string]any{"type": "integer"}))
-	b.write("projects", "update_issue", "Update supplied issue fields (title, description, state, priority, assignee, due date, project, cycle, labels); omitted fields stay as they are.", "PATCH", "/issues/{id}", upd, "")
+	upd["epic"] = issue["epic"]
+	upd["is_epic"] = issue["is_epic"]
+	b.write("projects", "update_issue", "Update supplied issue fields (title, description, state, priority, assignee, due date, project, cycle, labels, epic); omitted fields stay as they are.", "PATCH", "/issues/{id}", upd, "")
 	b.write("projects", "comment", "Comment on an issue in Markdown; @name mentions notify team members.", "POST", "/issues/{id}/comments", textFields("body"), "body")
 	linkPR := textFields("url title branch repo").integers("number")
 	linkPR["url"].(map[string]any)["description"] = "The pull request's address, e.g. https://github.com/owner/repo/pull/12."
