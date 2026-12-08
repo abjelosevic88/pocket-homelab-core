@@ -369,6 +369,7 @@ func (s *Server) handleInstallJob(w http.ResponseWriter, r *http.Request) {
 
 // followInstall mirrors the agent's job and then does Core's part.
 func (s *Server) followInstall(j *installJob) {
+	defer s.forgetNewestReleases() // what can be updated may have changed
 	// A Pocket Box may first download an app it doesn't carry; a big one on a slow line takes a while.
 	limit := 30 * time.Minute
 	if j.Kind == "install" {

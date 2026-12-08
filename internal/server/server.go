@@ -61,6 +61,7 @@ type Server struct {
 	bundleCache bundleCache        // Pocket Box's app bundles, for that setup
 	installs    sync.Map           // job id → *installJob
 	bins        binaryCatalogCache // the catalog's self-updating apps (binary_updates.go)
+	newest      newestReleases     // newest release per app for the in-app update notice (update_notice.go)
 	removing    sync.Map           // slug → true: being removed, not health-checked
 	fleet       fleetState         // latest health checks + database wait, for the fleet view (fleet.go)
 	polling     sync.Map           // service id → struct{}: a poll is running
@@ -189,6 +190,7 @@ func (s *Server) Bootstrap(ctx context.Context) error {
 	if s.inst != nil {
 		go s.autoUpdater(ctx)
 	}
+	go s.keepNewestReleases(ctx)
 	s.resumeFirstApps(ctx)
 	return nil
 }

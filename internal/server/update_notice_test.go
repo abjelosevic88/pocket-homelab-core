@@ -68,6 +68,15 @@ func TestUpdateNotice(t *testing.T) {
 	if res.Header.Get("Access-Control-Allow-Origin") != "https://notes.test" || res.Header.Get("Access-Control-Allow-Credentials") != "true" {
 		t.Fatalf("cors: %v", res.Header)
 	}
+	// Updated (registers its new version): no notice, even from the kept catalog.
+	a, _ := e.st.GetAppBySlug(ctx, "notes")
+	a.Version = "0.12.0"
+	if err := e.st.UpdateApp(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if n := ask("notes"); n.Shown {
+		t.Fatalf("after the update: %+v", n)
+	}
 	if len(updates) != 0 {
 		t.Fatalf("asking must not update anything: %v", updates)
 	}

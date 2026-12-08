@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -25,9 +27,99 @@ type appUpdate struct {
 	Note      string `json:"note,omitempty"`
 }
 
-// appUpdateFor finds a newer release of the app registered as slug in the app
-// catalog (installer releases, then signed binary releases). nil = none known.
-func (s *Server) appUpdateFor(ctx context.Context, slug string, refresh bool) *appUpdate {
+// newestReleases keeps the newest release of every app (installer catalog + signed
+// binaries) so an app's page hears about an update in milliseconds: asking the
+// installer agent takes about half a second. Fresh for 5 minutes; an older list is
+// answered at once and refreshed in the background. The app's own version is always
+// read live, so an app that was just updated stops being offered the update right away.
+type newestReleases struct {
+	mu         sync.Mutex
+	at         time.Time
+	rels       map[string]newestRelease
+	refreshing bool
+}
+
+type newestRelease struct {
+	version, note string
+	updatable     bool
+}
+
+const newestFresh = 5 * time.Minute
+
+func (s *Server) newestRelease(ctx context.Context, slug string) (newestRelease, bool) {
+	c := &s.newest
+	c.mu.Lock()
+	rels, age := c.rels, time.Since(c.at)
+	if rels != nil && age >= newestFresh && !c.refreshing {
+		c.refreshing = true
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			defer cancel()
+			s.loadNewestReleases(ctx)
+		}()
+	}
+	c.mu.Unlock()
+	if rels == nil {
+		rels = s.loadNewestReleases(ctx)
+	}
+	r, ok := rels[slug]
+	return r, ok
+}
+
+// loadNewestReleases reads the catalog and keeps it.
+func (s *Server) loadNewestReleases(ctx context.Context) map[string]newestRelease {
+	out := map[string]newestRelease{}
+	installerOn := s.inst != nil && s.installerState(ctx) == ""
+	covered := map[string]bool{}
+	if installerOn {
+		if rels, err := s.inst.Catalog(ctx, false); err == nil {
+			for _, rel := range rels {
+				covered[rel.Slug] = true
+				out[rel.Slug] = newestRelease{version: rel.Version, note: rel.UpdateNote, updatable: rel.Updatable}
+			}
+		}
+	}
+	for _, rel := range s.binaryReleases(ctx, false, covered) {
+		out[rel.Slug] = newestRelease{version: rel.Version, note: rel.UpdateNote, updatable: rel.Updatable && installerOn}
+	}
+	c := &s.newest
+	c.mu.Lock()
+	c.rels, c.at, c.refreshing = out, time.Now(), false
+	c.mu.Unlock()
+	return out
+}
+
+// keepNewestReleases reads the list shortly after start and every few minutes, so
+// no app's page waits for the installer agent.
+func (s *Server) keepNewestReleases(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(20 * time.Second):
+	}
+	t := time.NewTicker(newestFresh - 30*time.Second)
+	defer t.Stop()
+	for {
+		rctx, cancel := context.WithTimeout(ctx, time.Minute)
+		s.loadNewestReleases(rctx)
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// forgetNewestReleases drops the kept list (after an install or update changed what can be updated).
+func (s *Server) forgetNewestReleases() {
+	s.newest.mu.Lock()
+	s.newest.at = time.Time{}
+	s.newest.mu.Unlock()
+}
+
+// appUpdateFor finds a newer release of the app registered as slug. nil = none known.
+func (s *Server) appUpdateFor(ctx context.Context, slug string) *appUpdate {
 	if slug == "" || slug == "core" {
 		return nil
 	}
@@ -35,24 +127,11 @@ func (s *Server) appUpdateFor(ctx context.Context, slug string, refresh bool) *a
 	if err != nil || a == nil || a.Version == "" {
 		return nil
 	}
-	installerOn := s.inst != nil && s.installerState(ctx) == ""
-	covered := map[string]bool{}
-	if installerOn {
-		if rels, err := s.inst.Catalog(ctx, refresh); err == nil {
-			for _, rel := range rels {
-				covered[rel.Slug] = true
-				if rel.Slug == slug {
-					return newerRelease(a.Name, a.Version, rel.Version, rel.Updatable, rel.UpdateNote, slug)
-				}
-			}
-		}
+	rel, ok := s.newestRelease(ctx, slug)
+	if !ok {
+		return nil
 	}
-	for _, rel := range s.binaryReleases(ctx, refresh, covered) {
-		if rel.Slug == slug {
-			return newerRelease(a.Name, a.Version, rel.Version, rel.Updatable && installerOn, rel.UpdateNote, slug)
-		}
-	}
-	return nil
+	return newerRelease(a.Name, a.Version, rel.version, rel.updatable, rel.note, slug)
 }
 
 func newerRelease(name, have, latest string, updatable bool, note, slug string) *appUpdate {
@@ -91,7 +170,7 @@ func (s *Server) handleUpdateNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slug := chi.URLParam(r, "slug")
-	upd := s.appUpdateFor(r.Context(), slug, false)
+	upd := s.appUpdateFor(r.Context(), slug)
 	if upd == nil {
 		writeJSON(w, 200, map[string]any{"shown": false, "reason": "up_to_date"})
 		return
