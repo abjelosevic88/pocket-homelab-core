@@ -16,6 +16,23 @@ import { AddressStrip } from './AddressWatch'
 
 const SIDEBAR_KEY = 'pc-sidebar'
 
+/** A page left open while Core was updated still runs the old screens (links inside the app, like an app's
+ *  "Update" card opened in an existing Core window, don't reload it). On a page change, at most every 30 s,
+ *  ask Core its version; a different one loads the page again, now with the new screens. */
+function useReloadOnNewVersion(loaded: string | undefined) {
+  const loc = useLocation()
+  const first = useRef('')
+  const checked = useRef(Date.now())
+  useEffect(() => { if (loaded && !first.current) first.current = loaded }, [loaded])
+  useEffect(() => {
+    if (!first.current || Date.now() - checked.current < 30000) return
+    checked.current = Date.now()
+    api.get<{ version?: string }>(`${V1}/auth/status`).then(st => {
+      if (st.version && st.version !== first.current) window.location.reload()
+    }).catch(() => {})
+  }, [loc.pathname, loc.search])
+}
+
 /** What the sidebar and the palette show: the overview (apps, devices, counts) and, for members, their services. */
 export interface ShellData { overview: Overview | null; services: MyService[] }
 
@@ -42,6 +59,7 @@ function useShellData(admin: boolean) {
 
 export default function Layout() {
   const { user, status } = useApp()
+  useReloadOnNewVersion(status?.version)
   const admin = user?.role === 'admin'
   const navigate = useNavigate()
   const loc = useLocation()
