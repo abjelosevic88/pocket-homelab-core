@@ -520,6 +520,11 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow); te
 .inst-list { display: grid; gap: 2px; max-height: min(60vh, 560px); overflow-y: auto; overflow-x: hidden; min-width: 0; }
 .inst-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: var(--radius); min-width: 0; }
 .inst-row > .pill, .inst-row > .btn { flex-shrink: 0; white-space: nowrap; }
+/* Pocket on NixOS: an app only the machine's configuration can add — greyed out, with how below. */
+.inst-row.inst-nix-only .inst-icon, .inst-row.inst-nix-only .grow { opacity: .55; }
+.inst-nix-how { margin: -4px 8px 10px 58px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--border); }
+@media (max-width: 520px) { .inst-nix-how { margin-left: 4px; } }
+.setup-app.nix-only { opacity: .55; cursor: not-allowed; }
 .inst-url { overflow-wrap: anywhere; }
 .inst-update { color: var(--warning, #b45309); }
 @media (max-width: 520px) { .inst-row { gap: 10px; padding: 10px 4px; } .inst-icon { width: 34px; height: 34px; border-radius: 9px; } }

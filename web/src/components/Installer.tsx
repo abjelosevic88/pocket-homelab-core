@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, V1 } from '../lib/api'
 import { bundledIcon } from '../lib/icons'
 import { formatVersion, shortName } from '../lib/format'
-import { Empty, Loading, Modal, Spinner, errMsg } from './ui'
+import { Empty, Loading, Modal, Secret, Spinner, errMsg } from './ui'
 import { Icon } from './icons'
 import { useApp } from '../lib/app-context'
 import { useInstallProgress } from './InstallProgress'
@@ -236,9 +236,12 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
               const late = behind(a)
               const off = a.available === false
               const ask = asking === a.slug && !a.installed
+              // Pocket on NixOS: only the machine's own configuration can add this one (it needs
+              // services a rebuild sets up), so Install is greyed out and says how instead.
+              const nixOnly = a.managed === 'nix' && a.available === false && !a.installed
               return (
                 <div key={a.slug} className={ask ? 'inst-asking' : undefined}>
-                <div className={`inst-row${a.installed && !late ? ' done' : ''}`}>
+                <div className={`inst-row${a.installed && !late ? ' done' : ''}${nixOnly ? ' inst-nix-only' : ''}`}>
                   <ReleaseIcon slug={a.slug} name={a.name} icon={a.icon} />
                   <div className="grow">
                     <div className="row wrap" style={{ gap: 6 }}>
@@ -247,7 +250,7 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
                       {a.category && <span className="badge cat">{a.category}</span>}
                     </div>
                     {a.description && <div className="muted small inst-desc">{a.description}</div>}
-                    {a.managed && a.managed_note && <div className="muted small">{upperFirst(a.managed_note)}.</div>}
+                    {a.managed && !nixOnly && a.managed_note && <div className="muted small">{upperFirst(a.managed_note)}.</div>}
                     {a.installed && late && <div className="small inst-update">Running {formatVersion(a.installed_version || a.running)}{!a.updatable && a.update_note && !a.managed ? <span className="muted"> — {a.update_note}</span> : null}</div>}
                     {!a.installed && a.archive && !a.present && (
                       <label className="row small inst-restore" style={{ gap: 6 }}>
@@ -259,7 +262,8 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
                     {!a.installed && a.kind === 'binary' && <div className="muted small">Runs as a program on your computer, not in Docker: set it up from its download once; after that it updates from here.</div>}
                     {!a.installed && a.kind !== 'binary' && cat?.status.public_url && <div className="muted small mono inst-url">{cat.status.public_url.replace('{slug}', a.slug).replace('{port}', '<port>')}</div>}
                   </div>
-                  {a.managed === 'nix' ? <span className={`pill${a.installed ? ' ok' : ''}`} title={a.managed_note}>{a.installed ? 'In your NixOS config' : 'Add in NixOS'}</span>
+                  {nixOnly ? <button type="button" className="btn sm" disabled title="Add it to your NixOS configuration instead (see below)"><Icon name="download" size={14} />Install</button>
+                    : a.managed === 'nix' ? <span className={`pill${a.installed ? ' ok' : ''}`} title={a.managed_note}>In your NixOS config</span>
                     : a.installed ? (late && a.updatable
                     ? <button type="button" className="btn primary sm" disabled={!!starting} onClick={() => update(a)} title={`${formatVersion(a.installed_version || a.running)} → ${formatVersion(a.version)}`}>{starting === a.slug ? <Spinner /> : <Icon name="refresh" size={14} />}Update</button>
                     : <span className="pill ok" title={a.installed_version ? `Running ${formatVersion(a.installed_version)}` : undefined}>Installed</span>)
@@ -269,6 +273,13 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
                     : ask ? <button type="button" className="btn sm" onClick={() => setAsking(null)}>Cancel</button>
                     : <button type="button" className="btn primary sm" disabled={!!starting} onClick={() => install(a)}>{starting === a.slug ? <Spinner /> : <Icon name="download" size={14} />}Install</button>}
                 </div>
+                {nixOnly && <div className="inst-nix-how small">
+                  <p style={{ margin: 0 }}><b>Can't be installed from Pocket Core.</b> {a.name} {(a.managed_note || 'is added in your NixOS configuration').split(': add ')[0]}.</p>
+                  <p className="muted" style={{ margin: '6px 0 4px' }}>Add it to the list in your NixOS configuration (keep the apps already in it):</p>
+                  <Secret value={`services.pocket.apps = [ "${a.slug}" ];`} />
+                  <p className="muted" style={{ margin: '6px 0 4px' }}>Then rebuild; it starts and connects here by itself:</p>
+                  <Secret value="sudo nixos-rebuild switch" />
+                </div>}
                 {ask && <div className="inst-ask-body">
                   <InstallOptions app={a} answers={answers[a.slug] || {}} onAnswer={(k, v) => setAnswers(x => ({ ...x, [a.slug]: { ...x[a.slug], [k]: v } }))} />
                   <div className="row" style={{ justifyContent: 'flex-end' }}>

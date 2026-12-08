@@ -99,14 +99,19 @@ function extra(a: Release): string {
   return ''
 }
 
+/** Pocket on NixOS: an app only the machine's own configuration can add (it needs services a rebuild sets up). */
+const nixOnly = (a?: Release) => !!a && a.managed === 'nix' && a.available === false && !a.installed
+
 function AppTile({ a, on, toggle }: { a: Release; on: boolean; toggle: (slug: string) => void }) {
+  const off = a.managed === 'nix' && !a.present // the NixOS configuration's, not Core's to pick
   return (
-    <label className={`setup-app ${on || a.present ? 'on' : ''} ${a.present ? 'have' : ''}`} title={a.description}>
-      <input type="checkbox" checked={on || a.present} disabled={a.present} onChange={() => toggle(a.slug)} />
+    <label className={`setup-app ${(on && !off) || a.present ? 'on' : ''} ${a.present ? 'have' : ''} ${off ? 'nix-only' : ''}`}
+      title={nixOnly(a) ? `Can't be installed from Pocket Core: add "${a.slug}" to services.pocket.apps in your NixOS configuration and rebuild` : off ? a.managed_note : a.description}>
+      <input type="checkbox" checked={(on && !off) || a.present} disabled={a.present || off} onChange={() => toggle(a.slug)} />
       <AppIcon a={a} />
       <span className="grow">
         <b>{shortName(a.name)}</b>
-        <span>{a.present ? 'Installed' : extra(a) || a.description}</span>
+        <span>{a.present ? 'Installed' : nixOnly(a) ? 'Add it in your NixOS config' : off ? 'In your NixOS config' : extra(a) || a.description}</span>
       </span>
       <span className="setup-check"><Icon name="check" size={12} /></span>
     </label>
@@ -140,7 +145,8 @@ export default function SetupWizard() {
     Promise.all([api.get<Setup>(`${V1}/first-apps`), api.get<{ apps: Release[] }>(`${V1}/installer`)])
       .then(([s, cat]) => {
         setSetup(s)
-        setApps(cat.apps.filter(a => a.slug !== 'core' && a.available !== false))
+        // Apps only a NixOS configuration can add stay in the list, greyed out with how.
+        setApps(cat.apps.filter(a => a.slug !== 'core' && (a.available !== false || a.managed === 'nix')))
         if (s.install.items.length) { setStep(s.install.running ? 'install' : 'done'); return }
         const first = s.bundles.bundles.find(b => b.id === DEFAULT_BUNDLE) || s.bundles.bundles[0]
         if (first) { setBundles(new Set([first.id])); setPicked(new Set(first.apps)) }
@@ -178,7 +184,9 @@ export default function SetupWizard() {
     }
     return [...by.entries()].sort(([a], [b]) => a.localeCompare(b))
   }, [apps])
-  const chosen = [...picked].filter(s => known.has(s) && !known.get(s)!.present)
+  // Apps of the NixOS configuration (managed) come by themselves; only Core's are installed here.
+  const chosen = [...picked].filter(s => known.has(s) && !known.get(s)!.present && !known.get(s)!.managed)
+  const nixSkipped = [...picked].filter(s => nixOnly(known.get(s))).map(s => shortName(known.get(s)!.name))
   const installed = (apps || []).filter(a => a.present).map(a => a.slug)
 
   const toggleBundle = (b: Bundle) => {
@@ -278,12 +286,15 @@ export default function SetupWizard() {
                         <input type="checkbox" checked={bundles.has(b.id)} onChange={() => toggleBundle(b)} />
                         <span className="setup-check"><Icon name="check" size={13} /></span>
                         <span className="grow">
-                          <span className="setup-bundle-head"><b>{b.name}</b><em>{b.apps.filter(s => known.has(s)).length} apps</em></span>
+                          <span className="setup-bundle-head"><b>{b.name}</b><em>{b.apps.filter(s => known.has(s) && !nixOnly(known.get(s))).length} apps</em></span>
                           <span className="address-text" title={b.description}>{b.description}</span>
                         </span>
                       </label>
                     ))}
                   </div>
+                  {nixSkipped.length > 0 && <div className="callout"><Icon name="info" size={15} /><span>
+                    <b>{nixSkipped.join(', ')}</b> can't be installed from Pocket Core here: {nixSkipped.length > 1 ? 'they need' : 'it needs'} services only your NixOS configuration sets up. Add {nixSkipped.length > 1 ? 'them' : 'it'} to <code>services.pocket.apps</code> and run <code>sudo nixos-rebuild switch</code>; {nixSkipped.length > 1 ? 'they connect' : 'it connects'} here by {nixSkipped.length > 1 ? 'themselves' : 'itself'}.
+                  </span></div>}
                   <div className="setup-cat">
                     <div className="row setup-cat-head">
                       <h3 className="grow">{all ? 'All apps' : `Your apps · ${chosen.length} to install`}</h3>
