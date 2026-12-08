@@ -216,6 +216,21 @@ The list marks installed apps whose registered version is older than the catalog
    and starts the old version, so the old version never meets a database it doesn't know;
 7. Core waits for the app to register with its new version (health checks are paused meanwhile).
 
+### On a Pocket Box, and on your own NixOS
+
+A Pocket Box's installer (`modules/installer.py` in pocket-homelab-box) updates an app by building its
+newest release from the box's release flake into a Nix profile of the app's own
+(`/nix/var/nix/profiles/pocket-apps/<slug>`) while the app keeps running. Then it stops the app, copies
+`/var/lib/pocket-<slug>` aside, starts the newer of the profile and the system's build, waits for
+`/healthz`, and on failure puts the earlier build and the data back.
+
+The same installer runs Pocket on someone's own NixOS (`nixosModules.pocket`; its `/v1/status` has
+`source: "nixos"`). Apps Core installs there live in those profiles too, so `nixos-rebuild` never
+undoes an install or an update. Apps listed in the machine's own configuration are not Core's: the
+catalog marks them `managed: "nix"` with `managed_note` saying what to do instead, Core shows them
+as "In your NixOS config" (or "Add in NixOS" for apps that need services only a rebuild sets up), and
+the installer refuses Update and Remove for them (403).
+
 ## Apps that update themselves (Pocket AI)
 
 Some apps run as a program on the machine, not in a container: Pocket AI starts Claude Code and Codex

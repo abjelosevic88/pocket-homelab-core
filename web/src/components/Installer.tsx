@@ -20,6 +20,8 @@ export interface Release {
   available?: boolean; running?: string; updatable?: boolean; update_note?: string
   archive?: { name: string; saved_at: string }
   kind?: 'binary' // runs as a program on the machine and updates itself (Pocket AI)
+  managed?: 'nix' | '' // Pocket on NixOS: part of the machine's own configuration, not Core's to change
+  managed_note?: string // what to do instead (rebuild, or declare it there)
   options?: InstallOption[] // questions the install asks first (Photos: where the photos live)
 }
 export interface InstallChoice { value: string; label: string; text: string; facts?: string[]; profiles: string[] }
@@ -32,6 +34,8 @@ export interface InstallJob {
   id: string; kind: 'install' | 'update' | 'uninstall'; slug: string; name: string; state: 'running' | 'done' | 'failed'; log: string[]; error?: string; open_url?: string
   result?: { dir?: string; archive?: string; container?: string; public_url?: string; port?: number; version?: string; warnings?: string[] }
 }
+
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 function ReleaseIcon({ slug, name, icon }: { slug: string; name: string; icon?: string }) {
   const [ok, setOk] = useState(true)
@@ -209,11 +213,13 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
   const updates = list.filter(behind).length
   const signed = cat?.status.source === 'catalog'
   const box = cat?.status.source === 'box'
+  const nixos = cat?.status.source === 'nixos'
   return (
     <Modal title="Install an app" onClose={onClose} size="lg">
       <div className="stack tight">
         <p className="muted small" style={{ marginTop: 0 }}>
-          {box ? <>Every Pocket app is ready for this Pocket Box, and new ones arrive with its nightly updates. One click installs an app and connects it here: sign-in, links to your other apps and your phones. One the box doesn't carry yet (Pocket Box Lite, or a box set up with a few bundles) is downloaded first, which takes a few minutes. Removing one switches it off; its data stays on the box, so installing it again brings everything back. </>
+          {nixos ? <>Pocket on your own NixOS. One click installs an app and connects it here: sign-in, links to your other apps and your phones. Each one Pocket Core installs lives in a Nix profile of its own, so <code>nixos-rebuild</code> never undoes it, and Update moves it to the newest release. Apps in your NixOS configuration are yours: they change with your rebuilds, and Pocket Core leaves them alone. </>
+            : box ? <>Every Pocket app is ready for this Pocket Box, and new ones arrive with its nightly updates. One click installs an app and connects it here: sign-in, links to your other apps and your phones. One the box doesn't carry yet (Pocket Box Lite, or a box set up with a few bundles) is downloaded first, which takes a few minutes. Removing one switches it off; its data stays on the box, so installing it again brings everything back. </>
             : <>{signed ? <>Newest releases from the signed Pocket app catalog. </> : <>Newest releases from <a href={`https://github.com/${cat?.status.owner || ''}`} target="_blank" rel="noreferrer">github.com/{cat?.status.owner || '…'}</a>. </>}
           One click pulls the release image, starts it in its own folder{cat?.status.proxy ? ', adds its HTTPS address' : ''} and connects it here: sign-in, links to your other apps and your phones.</>}
         </p>
@@ -241,7 +247,8 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
                       {a.category && <span className="badge cat">{a.category}</span>}
                     </div>
                     {a.description && <div className="muted small inst-desc">{a.description}</div>}
-                    {a.installed && late && <div className="small inst-update">Running {formatVersion(a.installed_version || a.running)}{!a.updatable && a.update_note ? <span className="muted"> — {a.update_note}</span> : null}</div>}
+                    {a.managed && a.managed_note && <div className="muted small">{upperFirst(a.managed_note)}.</div>}
+                    {a.installed && late && <div className="small inst-update">Running {formatVersion(a.installed_version || a.running)}{!a.updatable && a.update_note && !a.managed ? <span className="muted"> — {a.update_note}</span> : null}</div>}
                     {!a.installed && a.archive && !a.present && (
                       <label className="row small inst-restore" style={{ gap: 6 }}>
                         <input type="checkbox" checked={!fresh[a.slug]} onChange={e => setFresh(f => ({ ...f, [a.slug]: !e.target.checked }))} />
@@ -252,7 +259,8 @@ export function InstallModal({ onClose, onInstalled }: { onClose: () => void; on
                     {!a.installed && a.kind === 'binary' && <div className="muted small">Runs as a program on your computer, not in Docker: set it up from its download once; after that it updates from here.</div>}
                     {!a.installed && a.kind !== 'binary' && cat?.status.public_url && <div className="muted small mono inst-url">{cat.status.public_url.replace('{slug}', a.slug).replace('{port}', '<port>')}</div>}
                   </div>
-                  {a.installed ? (late && a.updatable
+                  {a.managed === 'nix' ? <span className={`pill${a.installed ? ' ok' : ''}`} title={a.managed_note}>{a.installed ? 'In your NixOS config' : 'Add in NixOS'}</span>
+                    : a.installed ? (late && a.updatable
                     ? <button type="button" className="btn primary sm" disabled={!!starting} onClick={() => update(a)} title={`${formatVersion(a.installed_version || a.running)} → ${formatVersion(a.version)}`}>{starting === a.slug ? <Spinner /> : <Icon name="refresh" size={14} />}Update</button>
                     : <span className="pill ok" title={a.installed_version ? `Running ${formatVersion(a.installed_version)}` : undefined}>Installed</span>)
                     : a.kind === 'binary' ? <a className="btn sm" href={a.page || `${a.repo_url}/releases/latest`} target="_blank" rel="noreferrer"><Icon name="download" size={14} />Get it</a>

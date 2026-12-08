@@ -155,7 +155,7 @@ func (s *Server) handleInstallerCatalog(w http.ResponseWriter, r *http.Request) 
 			"repo_url": rel.RepoURL, "version": rel.Version, "tag": rel.Tag, "container": rel.Container, "present": rel.Present,
 			"category": rel.Category, "icon": rel.Icon, "page": rel.Page, "digest": rel.Digest, "platforms": rel.Platforms,
 			"requires": rel.Requires, "available": rel.Available, "running": rel.Running, "updatable": rel.Updatable,
-			"update_note": rel.UpdateNote, "archive": rel.Archive, "kind": rel.Kind}
+			"update_note": rel.UpdateNote, "archive": rel.Archive, "kind": rel.Kind, "managed": rel.Managed, "managed_note": rel.ManagedNote}
 		if opts := installer.OptionsFor(rel.Slug); len(opts) > 0 && rel.Kind == "" {
 			item["options"] = opts // asked before Install (installer/options.go)
 		}

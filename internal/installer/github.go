@@ -48,6 +48,11 @@ type Release struct {
 	Running    string `json:"running,omitempty"`     // image tag the container here runs
 	Updatable  bool   `json:"updatable,omitempty"`   // Update can move it to Version
 	UpdateNote string `json:"update_note,omitempty"` // why it can't
+	// Managed is who owns the app here when it isn't Core: "nix" for an app of the machine's own
+	// NixOS configuration (Pocket on NixOS), which Core neither installs, updates nor removes.
+	// ManagedNote says what to do instead.
+	Managed     string `json:"managed,omitempty"`
+	ManagedNote string `json:"managed_note,omitempty"`
 	// Archive is the newest archived folder of a removed install, whose
 	// data Install can bring back.
 	Archive *ArchiveInfo `json:"archive,omitempty"`
