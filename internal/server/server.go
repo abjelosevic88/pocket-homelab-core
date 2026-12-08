@@ -240,6 +240,7 @@ func (s *Server) Router() http.Handler {
 	s.mcpOAuthRoutes(r)
 	s.mcpPairingRoutes(r)
 	s.askRoutes(r)
+	s.updateNoticeRoutes(r)
 	s.pickRoutes(r)
 	r.Get("/go/{app}/{kind}/{id}", s.handleGo)
 

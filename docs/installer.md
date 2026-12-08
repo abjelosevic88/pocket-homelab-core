@@ -259,6 +259,19 @@ Settings → Box → **Install and remove apps** (admins):
   **Send test** sends one now.
 - **Check now** runs the nightly pass immediately (`POST /api/v1/installer/check-updates`).
 
+### Inside each app
+
+Every app's shared script (`sdk/ask-widget.js`, served by the app as `/pocket-ask.js`) asks Core
+`GET /api/v1/update-notice/{slug}` with the person's Core cookie (at most once an hour per app, cached in
+the page's localStorage). Admins hear `{shown: true, update: {name, current, latest, can_update, note},
+path}` when the catalog has a newer release; everyone else hears `{shown: false, reason}` (`signed_out`,
+`not_admin`, `up_to_date`). The app then shows a small card bottom-left: "Pocket Notes 0.21.0 is
+available · You have 0.20.2 · **Update** / Later". Update opens the app's page in Core
+(`/apps/{slug}?update=1`), whose **Update now** runs the same update as the catalog's button; apps Core
+can't update say how instead (the installer's note). Later hides the card for that version for 3 days.
+Apps that show their own version can listen for `pocket-update-available` (detail = the update or
+null) or read `window.pocketUpdate`; `pocket-update-refresh` asks Core again now.
+
 ## What Remove does
 
 1. Finds the app's container by the port Core reaches it on (or `pocket-<slug>`), and its compose

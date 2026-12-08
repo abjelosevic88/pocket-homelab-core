@@ -384,3 +384,4 @@ input.bare, textarea.bare { border-color: transparent; background: transparent; 
 .arriving-bar { height: 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; max-width: 22rem; }
 .arriving-bar > span { display: block; height: 100%; border-radius: inherit; background: currentColor; transition: width .4s ease; }
 
+.app-update.flash { box-shadow: 0 0 0 2px var(--accent); animation: pop-in .35s ease-out; }

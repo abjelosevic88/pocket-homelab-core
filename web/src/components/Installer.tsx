@@ -40,7 +40,7 @@ function ReleaseIcon({ slug, name, icon }: { slug: string; name: string; icon?: 
 }
 
 /** Follows a job until it ends. */
-function useJob(id: string | null, onEnd?: (j: InstallJob) => void) {
+export function useJob(id: string | null, onEnd?: (j: InstallJob) => void) {
   const [job, setJob] = useState<InstallJob | null>(null)
   const [err, setErr] = useState('')
   const ended = useRef(onEnd)
@@ -323,5 +323,41 @@ export function RemoveModal({ app, onClose, onRemoved }: { app: { slug: string; 
       {coreOnly && <div className="callout warn mt"><Icon name="info" size={15} /><span className="grow">Only unregister it here? The app keeps running on the server and registers again on its next start.</span>
         <button type="button" className="btn sm danger" onClick={unregister}>Unregister</button></div>}
     </Modal>
+  )
+}
+
+interface UpdateNotice { shown: boolean; reason?: string; update?: { name: string; current: string; latest: string; can_update: boolean; note?: string } }
+
+/** On an app's page: "Version X is out" with Update (the in-app notice links here with ?update=1). */
+export function AppUpdateCallout({ slug, highlight, onUpdated }: { slug: string; highlight?: boolean; onUpdated: () => void }) {
+  const [n, setN] = useState<UpdateNotice | null>(null)
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const [starting, setStarting] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { api.get<UpdateNotice>(`${V1}/update-notice/${slug}`).then(setN).catch(() => setN(null)) }, [slug, highlight])
+  useEffect(() => { if (highlight && n?.shown) box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [highlight, n?.shown])
+  const { job } = useJob(jobId, j => { if (j.state === 'done') onUpdated() })
+  if (!n?.shown || !n.update) return null
+  const u = n.update
+  const update = async () => {
+    setStarting(true); setErr('')
+    try { const j = await api.post<InstallJob>(`${V1}/apps/${slug}/upgrade`); setJobId(j.id) } catch (e) { setErr(errMsg(e)) }
+    setStarting(false)
+  }
+  const running = !!jobId && (!job || job.state === 'running')
+  return (
+    <div ref={box} className={`callout info mb app-update${highlight ? ' flash' : ''}`}>
+      <Icon name="download" size={15} />
+      <div className="grow stack tight">
+        {job?.state === 'done' ? <span><b>{u.name} is updated to {formatVersion(u.latest)}.</b> Reload its open pages to use the new version.</span>
+          : <span><b>{u.name} {formatVersion(u.latest)} is available.</b> This one runs {formatVersion(u.current)}.{' '}
+            {u.can_update ? <>Update takes a backup of its data first and goes back to {formatVersion(u.current)} if the new version doesn't start.</> : <>Pocket Core can't update it here: {u.note}.</>}</span>}
+        {err && <span className="bad small">{err}</span>}
+        {jobId && <JobView job={job} />}
+      </div>
+      {u.can_update && !jobId && <button type="button" className="btn primary sm" onClick={update} disabled={starting}>{starting ? <Spinner /> : <Icon name="download" size={14} />}Update now</button>}
+      {running && <Spinner />}
+    </div>
   )
 }

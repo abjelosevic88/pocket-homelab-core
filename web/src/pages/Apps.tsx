@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, V1 } from '../lib/api'
 import { ago, formatVersion, when } from '../lib/format'
 import type { App, OIDCClient, Settings, Webhook } from '../lib/types'
 import { useApp } from '../lib/app-context'
 import { Card, Confirm, Dot, Empty, Field, Loading, Modal, PageHeader, Secret, useAsync, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
-import { InstallModal, RemoveModal } from '../components/Installer'
+import { AppUpdateCallout, InstallModal, RemoveModal } from '../components/Installer'
 import { InstallingCard, PauseBox, QueueBar, aboutLeft, summarize, useInstallProgress } from '../components/InstallProgress'
 
 interface Arriving { state: 'downloading' | 'switching' | 'starting'; message: string; apps: string[]; running: number; total: number }
@@ -164,6 +164,7 @@ interface Detail { app: App; webhooks: Webhook[]; oidc_client: OIDCClient | null
 function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
   const { toast } = useToast()
   const navigate = useNavigate()
+  const [sp] = useSearchParams()
   const { user, status } = useApp()
   const [removing, setRemoving] = useState(false)
   const admin = user?.role === 'admin'
@@ -188,6 +189,7 @@ function AppDetail({ slug, onChange }: { slug: string; onChange: () => void }) {
     <>
       <PageHeader title={<span className="row"><Dot status={a.status} />{a.name}</span>} sub={<span>{a.slug} · {a.description || 'no description'}</span>}
         actions={<><Link className="btn" to="/apps"><Icon name="chevron-left" size={15} />Apps</Link><button type="button" className="btn" onClick={check}><Icon name="refresh" size={15} />Check now</button>{admin && <button type="button" className="btn" onClick={() => { setForm({ name: a.name, description: a.description, url: a.url, public_url: a.public_url, health_path: a.health_path, env_prefix: a.env_prefix, icon: a.icon }); setEdit(true) }}>Edit</button>}</>} />
+      {admin && <AppUpdateCallout slug={slug} highlight={sp.get('update') === '1'} onUpdated={() => { reload(); onChange() }} />}
       <div className="two-col">
         <Card title="Registration">
           <dl className="kv">
