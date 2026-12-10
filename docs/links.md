@@ -44,7 +44,7 @@ That is a **rule**. Core keeps an ordinary link for it to each registered app th
 - A rule in the manifest an app enrolls with is approved; one added by an update starts off, links included, until an admin switches it on.
 - `"*"` is never a target: there is no token for it.
 
-The scopes meant for this are the [capabilities](capabilities.md) (`pocket:search`, `pocket:day`, `pocket:widget`, `pocket:capture`), but any scope works.
+The scopes meant for this are the [capabilities](capabilities.md) (`pocket:search`, `pocket:day`, `pocket:widget`, `pocket:capture`, `pocket:waiting`, `pocket:decide`), but any scope works.
 
 ## The Links page
 

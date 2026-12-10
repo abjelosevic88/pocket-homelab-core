@@ -295,3 +295,259 @@ func TestCapableAndSearchIn(t *testing.T) {
 		t.Fatalf("no core: %v", err)
 	}
 }
+
+var testWaiting = &WaitingList{What: "Memos you have not sorted", Kinds: []WaitingKind{
+	{Kind: "memo", One: "memo", Many: "memos", Actions: []WaitingAction{
+		{Action: "archive", Label: "Archive", Style: "primary"},
+		{Action: "rate", Label: "Rate", Input: "rating"},
+		{Action: "later", Label: "Later", Input: "date"},
+		{Action: "note", Label: "Add a note", Input: "text"},
+	}},
+	{Kind: "import", One: "import", Many: "imports"},
+}}
+
+func TestWaitingLinkAllowsAndOffers(t *testing.T) {
+	req := func(m string) *http.Request { return httptest.NewRequest(m, WaitingPath, nil) }
+	caps := Capabilities{Waiting: testWaiting}
+	shown := Capabilities{Waiting: &WaitingList{Kinds: []WaitingKind{{Kind: "import"}}}} // nothing to decide
+	both := []string{ScopeWaiting, ScopeDecide}
+	cases := []struct {
+		name   string
+		caps   Capabilities
+		scopes []string
+		r      *http.Request
+		want   bool
+	}{
+		{"list", caps, []string{ScopeWaiting}, req("GET"), true},
+		{"list needs its scope", caps, []string{ScopeDecide, ScopeWidget}, req("GET"), false},
+		{"decide", caps, []string{ScopeDecide}, req("POST"), true},
+		{"decide needs its scope", caps, []string{ScopeWaiting, ScopeCapture}, req("POST"), false},
+		{"never PUT or DELETE", caps, both, req("DELETE"), false},
+		{"no deeper path", caps, both, httptest.NewRequest("POST", WaitingPath+"/7", nil), false},
+		{"not declared", testCaps, both, req("GET"), false},
+		{"no kinds", Capabilities{Waiting: &WaitingList{}}, both, req("GET"), false},
+		{"a list without actions is read", shown, both, req("GET"), true},
+		{"and never decided", shown, both, req("POST"), false},
+	}
+	for _, c := range cases {
+		if got := c.caps.LinkAllows(c.scopes, c.r); got != c.want {
+			t.Errorf("%s: got %v want %v", c.name, got, c.want)
+		}
+	}
+	scopes := func(c Capabilities) string {
+		var out []string
+		for _, o := range c.Offers() {
+			out = append(out, o.Scope)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := scopes(caps); got != ScopeWaiting+" "+ScopeDecide {
+		t.Errorf("offers %q", got)
+	}
+	if got := scopes(shown); got != ScopeWaiting {
+		t.Errorf("offers without actions %q", got)
+	}
+	if !caps.Any() || caps.For(ScopeWaiting) == nil || caps.For(ScopeDecide) == nil || shown.For(ScopeDecide) != nil || testCaps.For(ScopeWaiting) != nil {
+		t.Error("Any / For")
+	}
+}
+
+func TestWaitingHandler(t *testing.T) {
+	var gotLimit int
+	h := testWaiting.WaitingHandler(func(r *http.Request, limit int) (*WaitingData, error) {
+		gotLimit = limit
+		return &WaitingData{Total: 27, URL: "/inbox", Items: []WaitingItem{
+			{ID: "1", Kind: "memo", Title: "  Call   the plumber ", Text: strings.Repeat("ž", 2500), Actions: []string{"rate", "delete", "archive"}},
+			{ID: "2", Kind: "expense", Title: "an unknown kind"},
+			{ID: "", Kind: "memo", Title: "no id"},
+			{ID: "3", Kind: "memo", Title: "  "},
+			{ID: "4", Kind: "import", Title: "Bank file", Since: "2026-12-01T08:00:00Z"},
+			{ID: "5", Kind: "memo", Title: "Over the limit"},
+		}}, nil
+	})
+	get := func(q string) WaitingData {
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest("GET", WaitingPath+q, nil))
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", q, rec.Code, rec.Body.String())
+		}
+		var d WaitingData
+		if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := get("?limit=2")
+	if gotLimit != 2 || d.Total != 27 || d.URL != "/inbox" || len(d.Items) != 2 || len(d.Kinds) != 2 || len(d.Kinds[0].Actions) != 4 {
+		t.Fatalf("limit 2: %d %+v", gotLimit, d)
+	}
+	first := d.Items[0]
+	if first.ID != "1" || first.Title != "Call the plumber" || len([]rune(first.Text)) != 2000 || strings.Join(first.Actions, ",") != "rate,archive" {
+		t.Fatalf("first: %+v", first)
+	}
+	if d.Items[1].ID != "4" || d.Items[1].Since == "" || d.Items[1].Actions != nil {
+		t.Fatalf("second: %+v", d.Items[1])
+	}
+	if get(""); gotLimit != 20 {
+		t.Fatalf("default limit %d", gotLimit)
+	}
+	if get("?limit=900"); gotLimit != 50 {
+		t.Fatalf("highest limit %d", gotLimit)
+	}
+	// nothing waits: an empty list, never null; a total below the items is put right
+	empty := testWaiting.WaitingHandler(func(*http.Request, int) (*WaitingData, error) { return nil, nil })
+	rec := httptest.NewRecorder()
+	empty(rec, httptest.NewRequest("GET", WaitingPath, nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"items":[]`) || !strings.Contains(rec.Body.String(), `"total":0`) {
+		t.Fatalf("nothing waits: %d %s", rec.Code, rec.Body.String())
+	}
+	// the only kind may be left out of an item
+	one := &WaitingList{Kinds: []WaitingKind{{Kind: "visit"}}}
+	rec = httptest.NewRecorder()
+	one.WaitingHandler(func(*http.Request, int) (*WaitingData, error) {
+		return &WaitingData{Items: []WaitingItem{{ID: "9", Title: "Lunch"}}}, nil
+	})(rec, httptest.NewRequest("GET", WaitingPath, nil))
+	if !strings.Contains(rec.Body.String(), `"kind":"visit"`) || !strings.Contains(rec.Body.String(), `"total":1`) {
+		t.Fatalf("the only kind: %s", rec.Body.String())
+	}
+	// an error never carries its text; nothing declared answers 404
+	rec = httptest.NewRecorder()
+	testWaiting.WaitingHandler(func(*http.Request, int) (*WaitingData, error) { return nil, errors.New("row 7 of /data/x.db") })(rec, httptest.NewRequest("GET", WaitingPath, nil))
+	if rec.Code != 500 || strings.Contains(rec.Body.String(), "row 7") {
+		t.Fatalf("error: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	(*WaitingList)(nil).WaitingHandler(nil)(rec, httptest.NewRequest("GET", WaitingPath, nil))
+	if rec.Code != 404 {
+		t.Fatalf("not declared: %d", rec.Code)
+	}
+}
+
+func TestDecideHandler(t *testing.T) {
+	var got []DecideInput
+	h := testWaiting.DecideHandler(func(r *http.Request, in DecideInput) (*DecideResult, error) {
+		got = append(got, in)
+		switch in.ID {
+		case "gone":
+			return nil, fmt.Errorf("memo %s: %w", in.ID, ErrNotWaiting)
+		case "full":
+			return nil, fmt.Errorf("%w: the archive is full", ErrDecide)
+		case "broken":
+			return nil, errors.New("disk")
+		case "quiet":
+			return nil, nil
+		}
+		return &DecideResult{Line: "Archived", URL: "/memo/" + in.ID}, nil
+	})
+	post := func(body string) (int, string) {
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest("POST", WaitingPath, strings.NewReader(body)))
+		return rec.Code, rec.Body.String()
+	}
+	const id = `"request_id":"0123456789abcdef"`
+	if code, body := post(`{` + id + `,"id":" 7 ","kind":"memo","action":"archive","value":"ignored"}`); code != 200 || !strings.Contains(body, `"Archived"`) || !strings.Contains(body, `"/memo/7"`) {
+		t.Fatalf("archive: %d %s", code, body)
+	}
+	if in := got[len(got)-1]; in.ID != "7" || in.Kind != "memo" || in.Action != "archive" || in.Value != "" {
+		t.Fatalf("checked input: %+v", in)
+	}
+	for name, body := range map[string]string{
+		"rating": `{` + id + `,"id":"7","kind":"memo","action":"rate","value":"4"}`,
+		"date":   `{` + id + `,"id":"7","kind":"memo","action":"later","value":"2027-03-01"}`,
+		"text":   `{` + id + `,"id":"7","kind":"memo","action":"note","value":" bring the keys "}`,
+		"quiet":  `{` + id + `,"id":"quiet","kind":"memo","action":"archive"}`,
+	} {
+		if code, out := post(body); code != 200 {
+			t.Errorf("%s: %d %s", name, code, out)
+		}
+	}
+	before := len(got)
+	for name, body := range map[string]string{
+		"no request id":      `{"id":"7","kind":"memo","action":"archive"}`,
+		"no item":            `{` + id + `,"kind":"memo","action":"archive"}`,
+		"unknown kind":       `{` + id + `,"id":"7","kind":"expense","action":"archive"}`,
+		"kind left out of 2": `{` + id + `,"id":"7","action":"archive"}`,
+		"unknown action":     `{` + id + `,"id":"7","kind":"memo","action":"delete"}`,
+		"kind with no acts":  `{` + id + `,"id":"7","kind":"import","action":"archive"}`,
+		"rating 0":           `{` + id + `,"id":"7","kind":"memo","action":"rate","value":"0"}`,
+		"rating words":       `{` + id + `,"id":"7","kind":"memo","action":"rate","value":"good"}`,
+		"bad date":           `{` + id + `,"id":"7","kind":"memo","action":"later","value":"tomorrow"}`,
+		"empty text":         `{` + id + `,"id":"7","kind":"memo","action":"note","value":"  "}`,
+		"not json":           `id=7`,
+	} {
+		if code, _ := post(body); code != 400 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if len(got) != before {
+		t.Fatalf("a refused decision reached the app %d times", len(got)-before)
+	}
+	if code, body := post(`{` + id + `,"id":"gone","kind":"memo","action":"archive"}`); code != 404 || !strings.Contains(body, "no longer waits") || strings.Contains(body, "memo gone") {
+		t.Fatalf("no longer waiting: %d %s", code, body)
+	}
+	if code, body := post(`{` + id + `,"id":"full","kind":"memo","action":"archive"}`); code != 400 || !strings.Contains(body, `"the archive is full"`) {
+		t.Fatalf("the app's own refusal: %d %s", code, body)
+	}
+	if code, body := post(`{` + id + `,"id":"broken","kind":"memo","action":"archive"}`); code != 500 || strings.Contains(body, "disk") {
+		t.Fatalf("failure: %d %s", code, body)
+	}
+	// a list that only shows: nothing can be decided
+	rec := httptest.NewRecorder()
+	(&WaitingList{Kinds: []WaitingKind{{Kind: "import"}}}).DecideHandler(nil)(rec, httptest.NewRequest("POST", WaitingPath, strings.NewReader(`{}`)))
+	if rec.Code != 404 {
+		t.Fatalf("no actions declared: %d", rec.Code)
+	}
+}
+
+// The asking side: WaitingIn reads one app's list, DecideIn sends one decision
+// with the decide scope; addresses come back openable.
+func TestWaitingInAndDecideIn(t *testing.T) {
+	var app *httptest.Server
+	app = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET" && r.URL.Path == WaitingPath && r.Header.Get("Authorization") == "Bearer pcx_"+ScopeWaiting && r.URL.Query().Get("limit") == "5":
+			_, _ = w.Write([]byte(`{"total":3,"url":"/inbox","items":[{"id":"1","kind":"memo","title":"Plumber","url":"/memo/1"}],"kinds":[{"kind":"memo","actions":[{"action":"archive","label":"Archive"}]}]}`))
+		case r.Method == "POST" && r.URL.Path == WaitingPath && r.Header.Get("Authorization") == "Bearer pcx_"+ScopeDecide:
+			var in DecideInput
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in.ID == "gone" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":"this no longer waits"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"line":"Archived","url":"/memo/` + in.ID + `"}`))
+		default:
+			http.Error(w, `{"error":"this link does not cover that"}`, http.StatusForbidden)
+		}
+	}))
+	defer app.Close()
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/links/token" {
+			return
+		}
+		var in struct {
+			Scopes []string `json:"scopes"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if len(in.Scopes) != 1 {
+			t.Errorf("token scopes %v", in.Scopes)
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"pcx_` + in.Scopes[0] + `","url":"` + app.URL + `","public_url":"https://voice.example/"}`))
+	}))
+	defer core.Close()
+	c := New(core.URL, Options{Token: "pca_x"})
+	ctx := context.Background()
+	d, err := c.WaitingIn(ctx, "a@b.c", "voice", 5)
+	if err != nil || d.Total != 3 || d.URL != "https://voice.example/inbox" || len(d.Items) != 1 || d.Items[0].URL != "https://voice.example/memo/1" || d.Kinds[0].Actions[0].Label != "Archive" {
+		t.Fatalf("waiting in: %+v %v", d, err)
+	}
+	res, err := c.DecideIn(ctx, "a@b.c", "voice", DecideInput{RequestID: "0123456789abcdef", ID: "1", Kind: "memo", Action: "archive"})
+	if err != nil || res.Line != "Archived" || res.URL != "https://voice.example/memo/1" {
+		t.Fatalf("decide in: %+v %v", res, err)
+	}
+	var ce *CapabilityError
+	if _, err := c.DecideIn(ctx, "a@b.c", "voice", DecideInput{RequestID: "0123456789abcdef", ID: "gone", Action: "archive"}); !errors.As(err, &ce) || ce.Status != http.StatusNotFound {
+		t.Fatalf("no longer waiting: %v", err)
+	}
+}

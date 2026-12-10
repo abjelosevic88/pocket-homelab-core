@@ -72,7 +72,8 @@ const (
 // capabilityOffers are the SDK's own words for the pocket:* scopes, for a rule
 // (which has no single target to ask).
 var capabilityOffers = func() map[string]coreSDK.Offer {
-	all := coreSDK.Capabilities{Search: &coreSDK.Searchable{}, Day: &coreSDK.DayFeed{}, Widget: &coreSDK.Widget{}, Capture: &coreSDK.QuickCapture{Kinds: []coreSDK.CaptureKind{{Kind: "x"}}}, Attach: &coreSDK.Attachable{}}
+	all := coreSDK.Capabilities{Search: &coreSDK.Searchable{}, Day: &coreSDK.DayFeed{}, Widget: &coreSDK.Widget{}, Capture: &coreSDK.QuickCapture{Kinds: []coreSDK.CaptureKind{{Kind: "x"}}}, Attach: &coreSDK.Attachable{},
+		Waiting: &coreSDK.WaitingList{Kinds: []coreSDK.WaitingKind{{Kind: "x", Actions: []coreSDK.WaitingAction{{Action: "x"}}}}}}
 	out := map[string]coreSDK.Offer{}
 	for _, o := range all.Offers() {
 		out[o.Scope] = o
@@ -397,6 +398,9 @@ func (s *Server) linkTarget(ctx context.Context, slug string) map[string]any {
 	}
 	if m.Attach != nil {
 		t["attach"] = m.Attach
+	}
+	if m.Waiting != nil {
+		t["waiting"] = m.Waiting
 	}
 	return t
 }

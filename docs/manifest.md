@@ -46,7 +46,7 @@ Content-Type: application/json
 | `offers` | no | Scopes other apps may use here for a person: `{scope, name, description}`. Shown to admins and people on the Links page. See [links](links.md). |
 | `uses` | no | What this app does in other apps for a person: `{app, scopes, reason}`. Core creates one link per scope, switched on; dropping a use deletes it. `"app": "*"` asks for the scopes in [every app that offers them](links.md#every-app). |
 | `portable` | no | What Pocket Move may copy out and bring in: see [move](move.md). |
-| `search`, `day`, `widget`, `capture`, `attach` | no | What Pocket Search, Day, Hub and Core's picker may ask the app, each on one fixed route: see [capabilities](capabilities.md). The SDK adds the matching `pocket:*` offers. |
+| `search`, `day`, `widget`, `capture`, `attach`, `waiting` | no | What Pocket Search, Day, Hub and Core's picker may ask the app, each on one fixed route: see [capabilities](capabilities.md). The SDK adds the matching `pocket:*` offers. |
 | `entities` | no | `[{kind, name, path}]`: the kinds of item the app holds and the path opening one (`/note/{id}`), for `pocket://` addresses and "Linked from": see [refs](refs.md). |
 
 A new app needs **no change in Core**: everything Core shows about it comes from this manifest. Core's built-in catalog and bundled icons are for apps and services that are not installed yet.

@@ -11,8 +11,10 @@ A capability turns that around. The app says in its manifest what it can do, ans
 | Widget | `widget` | `GET /api/v1/pocket/widget` | `pocket:widget` | Pocket Hub |
 | Capture | `capture` | `POST /api/v1/pocket/capture` | `pocket:capture` | Pocket Hub |
 | Attach | `attach` | `GET /api/v1/pocket/attach` (+ `/{id}/thumb`) | `pocket:attach` | Core's "Attach from Pocket" picker ([attach.md](attach.md)) |
+| Waiting | `waiting` | `GET /api/v1/pocket/waiting[?limit=]` | `pocket:waiting` | Pocket Hub's "Needs you" list |
+| Decide | `waiting` (a kind with `actions`) | `POST /api/v1/pocket/waiting` | `pocket:decide` | Pocket Hub's "Needs you" list |
 
-Everything stays per person: the route runs as the person the caller acts for, and returns only what is theirs. Nothing here is a second API: each scope opens exactly its one route with its one method, and the three reading ones change nothing.
+Everything stays per person: the route runs as the person the caller acts for, and returns only what is theirs. Nothing here is a second API: each scope opens exactly its one route with its one method, and the reading ones change nothing.
 
 ## The app that offers
 
@@ -74,7 +76,56 @@ func (s *Server) pocketCapture(r *http.Request, in core.CaptureInput) (*core.Cap
 - Search: `score` orders matches inside the app (higher first); `0` everywhere = the order given. An empty `q` answers `{"items": []}` without calling the app's function.
 - Day: `summary` empty and no items = nothing happened; the reader shows nothing for the app that day.
 - Capture adds one new item. The same `request_id` again must answer the same and add nothing (the app's own mechanism, or the SDK's `NewOperation` / `Replay` / `Save`). Return `fmt.Errorf("%w: the list is full", core.ErrCapture)` for a refusal the person can act on.
-- Limits: 50 search items, 200 day items, 8 widget rows and 4 metrics, lines cut at 300 (200 in a widget) characters.
+- Limits: 50 search items, 200 day items, 8 widget rows and 4 metrics, lines cut at 300 (200 in a widget) characters; 50 waiting items, their text cut at 2,000.
+
+## Waiting and Decide
+
+Most apps collect things that wait for the person: a voice memo nobody sorted, a task still in the inbox, a visit without a rating, an insurance that ran out. Each app shows its own pile, and a pile nobody opens only grows. With this capability the app says what waits and what can be done about one item, so one list (Pocket Hub's "Needs you") can go through all of them, one item and one tap at a time.
+
+```go
+var capabilities = core.Capabilities{
+    Waiting: &core.WaitingList{What: "Voice memos you have not sorted yet", Kinds: []core.WaitingKind{
+        {Kind: "memo", One: "voice memo", Many: "voice memos", Actions: []core.WaitingAction{
+            {Action: "archive", Label: "Archive", What: "Keeps the memo and takes it out of the inbox", Style: "primary"},
+            {Action: "delete", Label: "Delete", What: "Moves the memo to the bin", Style: "danger"},
+        }},
+    }},
+}
+
+r.Get("/pocket/waiting", capabilities.Waiting.WaitingHandler(s.pocketWaiting))
+r.Post("/pocket/waiting", capabilities.Waiting.DecideHandler(s.pocketDecide))
+
+func (s *Server) pocketWaiting(r *http.Request, limit int) (*core.WaitingData, error)                  // nil = nothing waits
+func (s *Server) pocketDecide(r *http.Request, in core.DecideInput) (*core.DecideResult, error)
+```
+
+```jsonc
+// GET /api/v1/pocket/waiting?limit=20
+{ "total": 27, "url": "/inbox",
+  "items": [ { "id": "31", "kind": "memo", "title": "Call the plumber about the boiler", "detail": "2 min, Tuesday",
+               "text": "…the memo's words, up to 2,000 characters…", "since": "2026-12-08T17:02:00Z", "url": "/memo/31",
+               "actions": ["archive", "delete"] } ],
+  "kinds": [ { "kind": "memo", "one": "voice memo", "many": "voice memos",
+               "actions": [ { "action": "archive", "label": "Archive", "what": "…", "style": "primary", "input": "" } ] } ] }
+
+// POST /api/v1/pocket/waiting
+{ "request_id": "2f1c…(16–80 of A-Z a-z 0-9 _ -)", "id": "31", "kind": "memo", "action": "archive", "value": "" }
+→ 200 { "line": "Archived", "waiting": false, "url": "/memo/31" }
+→ 404 { "error": "this no longer waits" }        // decided elsewhere, deleted, or not this person's
+→ 400 { "error": "…" }                            // something the person can fix
+```
+
+- **What counts as waiting** is the app's call, and it should be the same pile the app shows as its own inbox or "needs attention": things only the person can settle. Not everything that is open (every task), not what the app can settle itself, and nothing that merely is new.
+- `total` counts the whole pile; `items` is the first `limit` of it (20 unless asked, at most 50), the one to decide first on top.
+- `kinds` is the manifest's `waiting.kinds`; the handler adds it to every answer, so the reader needs no second call.
+- An item's `actions` narrows its kind's actions to the ones that fit it, in the order to show; left out, all of them fit. A kind without actions is only shown (and the app offers no `pocket:decide`).
+- An action's `input` asks for one value with it: `rating` (1 to 5), `date` (`YYYY-MM-DD`) or `text` (a line, at most 2,000 characters). The handler checks the value before the app sees it. `style` is `primary` for the usual choice and `danger` for one that deletes.
+- **A decision is one of the app's own actions on one of the person's own waiting items**, done exactly as the app's own button does it (the same checks, the same events, the same undo where the app has one). The route must not be a way to change anything else: an id that is not theirs or no longer waits answers `core.ErrNotWaiting` (404), never another person's item.
+- The same `request_id` again must answer the same and not act twice (`NewOperation` / `Replay` / `Save`, or an action that is the same done twice, like archiving).
+- `waiting: true` in the answer says the item is still on the list after the decision (it was only changed); otherwise the reader takes it off.
+- Keep `danger` actions to ones the person can take back in the app (a bin, an archive). A delete for good does not belong on a list that is gone through quickly.
+
+The app that asks declares `core.UseEvery(core.ScopeWaiting, …)` and `core.UseEvery(core.ScopeDecide, …)` and uses `WaitingIn` and `DecideIn`; an item that no longer waits comes back as a `*sdk.CapabilityError` with `Status` 404.
 
 ## The app that asks
 
