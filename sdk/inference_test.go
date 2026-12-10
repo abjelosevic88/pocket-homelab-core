@@ -2,8 +2,10 @@ package sdk
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -120,5 +122,45 @@ func TestInferenceDelegationAndRevocation(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatal("generation ran after revocation")
+	}
+}
+
+func TestInferenceBackgroundNeedsAPIKey(t *testing.T) {
+	var gotBackground []bool
+	ai := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in InferenceRequest
+		json.NewDecoder(r.Body).Decode(&in)
+		gotBackground = append(gotBackground, in.Background)
+		if in.Background {
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":"This runs by itself, so it needs an Anthropic API key.","code":"api_key_required","setup_url":"https://ai.example/settings/app-defaults#api-key"}`))
+			return
+		}
+		json.NewEncoder(w).Encode(InferenceReply{Text: "ok", Model: "pocket-ai/sonnet"})
+	}))
+	defer ai.Close()
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/links/status" {
+			json.NewEncoder(w).Encode([]LinkState{{Scope: InferenceScope, On: true}})
+			return
+		}
+		json.NewEncoder(w).Encode(LinkToken{AccessToken: "pcx_member", URL: ai.URL})
+	}))
+	defer core.Close()
+	c, _ := New(core.URL, Options{Token: "app"}).SelectAI(t.Context(), "member@test", "auto", true)
+	if _, err := c.Complete(t.Context(), "s", "pressed", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.WithModel("haiku").Background().Complete(t.Context(), "s", "by itself", false)
+	e, ok := IsAPIKeyRequired(fmt.Errorf("wrapped: %w", err))
+	if !ok || e.SetupURL != "https://ai.example/settings/app-defaults#api-key" || !strings.Contains(e.Error(), "API key") {
+		t.Fatalf("not an API key error: %v", err)
+	}
+	if c.background || len(gotBackground) != 2 || gotBackground[0] || !gotBackground[1] {
+		t.Fatalf("background flag: %v %v", c.background, gotBackground)
+	}
+	var nilClient *InferenceClient
+	if nilClient.Background() != nil {
+		t.Fatal("nil client")
 	}
 }
