@@ -24,7 +24,7 @@ import (
 // before and after, diff the two files, and put the new values here.
 const (
 	mcpAppCatalogGoldenTools  = 729
-	mcpAppCatalogGoldenSHA256 = "3a385b6e32d865faa54956095b6f05d1e2b3f06e6e4f3e20af5a10db8945772e"
+	mcpAppCatalogGoldenSHA256 = "8e56687ada324765d36e0daeb76d1f35ed991a3ee115625246cdae7d312aec8f"
 )
 
 // mcpAppCatalogDump writes the catalog as text, one block per tool in listing

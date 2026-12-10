@@ -17,7 +17,11 @@ func (b *builder) files() {
 	b.read("files", "list", "List files in an accessible space and relative path.", "/fs/list", "space path")
 	b.read("files", "stat", "Read file metadata.", "/fs/stat", "space path")
 	b.read("files", "search", "Search your accessible files.", "/fs/search", "space path q")
-	b.read("files", "read_text", "Read a UTF-8 text file (up to 512 KiB); binary files are not supported.", "/fs/raw", "space path").TextResponse = true
+	// as=text (Files 0.19.0): Files takes the text out of PDFs and Office files itself; an older Files ignores it and
+	// still answers text files.
+	readText := b.read("files", "read_text", "Read the text of a file: text files as they are (up to 500 KiB), and the text inside PDF, Word (DOCX), Excel (XLSX), PowerPoint (PPTX), OpenDocument and EPUB files. Scanned PDFs, pictures, audio, video and archives have no text to read.", "/fs/raw", "space path")
+	readText.TextResponse = true
+	readText.Query = map[string]string{"as": "text"}
 	b.write("files", "mkdir", "Create a folder within an accessible file space.", "POST", "/fs/mkdir", textFields("space path"), "space path")
 	b.write("files", "save_text", "Create or replace a text file's complete contents. Read and preserve existing contents when needed.", "POST", "/fs/text", textFields("space path content"), "space path content")
 	// The bytes never pass through the tool call: an app build, a photo or a video can't fit in JSON. Files hands out a link that
