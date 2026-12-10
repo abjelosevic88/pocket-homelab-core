@@ -51,6 +51,9 @@ func (s *Store) queryLinks(ctx context.Context, where string, args ...any) ([]Ap
 	} else {
 		where += " AND l.declared = 1"
 	}
+	// Read before the rows are open: they hold the one connection, and the
+	// first read of the family name after a start is a query of its own.
+	family := s.familyName(ctx)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+linkCols+` FROM app_links l JOIN apps a ON a.id = l.app_id `+where+` ORDER BY a.name, l.target_slug, l.scope`, args...)
 	if err != nil {
 		return nil, err
@@ -62,7 +65,7 @@ func (s *Store) queryLinks(ctx context.Context, where string, args ...any) ([]Ap
 		if err != nil {
 			return nil, err
 		}
-		l.AppName = DisplayName(l.AppName, l.customName, s.familyName(ctx))
+		l.AppName = DisplayName(l.AppName, l.customName, family)
 		out = append(out, *l)
 	}
 	return out, rows.Err()
@@ -300,6 +303,7 @@ func (s *Store) scanRule(ctx context.Context, sc interface{ Scan(...any) error }
 
 // ListLinkRules returns every declared rule on the box.
 func (s *Store) ListLinkRules(ctx context.Context) ([]LinkRule, error) {
+	s.familyName(ctx) // before the rows hold the one connection: scanRule asks for it (see queryLinks)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+ruleCols+` FROM app_link_rules r JOIN apps a ON a.id = r.app_id WHERE r.declared = 1 ORDER BY a.name, r.scope`)
 	if err != nil {
 		return nil, err

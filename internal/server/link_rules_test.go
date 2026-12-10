@@ -3,10 +3,74 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
+	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/abjelosevic88/pocket-homelab-core/internal/crypto"
+	"github.com/abjelosevic88/pocket-homelab-core/internal/store"
 	"github.com/abjelosevic88/pocket-homelab-core/sdk"
 )
+
+// The Links page may be the first thing asked of Core after a start. Listing
+// links or rules then reads the family name for the first time, and that read
+// must not wait for the one database connection the open list is holding.
+func TestLinksListedFirstAfterAStart(t *testing.T) {
+	e := newEnv(t)
+	e.do("POST", "/api/v1/auth/setup", "", map[string]string{"email": "owner@b.c", "password": "password123"}, nil)
+	var settings struct {
+		RegistrationKey string `json:"registration_key"`
+	}
+	e.do("GET", "/api/v1/settings", "", nil, &settings)
+	offers := []map[string]any{{"scope": sdk.ScopeSearch, "name": "Find your things"}}
+	for _, m := range []map[string]any{
+		{"slug": "notes", "name": "Pocket Notes", "url": "http://notes", "offers": offers},
+		{"slug": "search", "name": "Pocket Search", "url": "http://search", "uses": []map[string]any{{"app": "*", "scopes": []string{sdk.ScopeSearch}, "reason": "Find your things"}}},
+	} {
+		if c := e.do("POST", "/api/v1/apps/register", settings.RegistrationKey, m, nil); c != 201 {
+			t.Fatalf("register %v: %d", m["slug"], c)
+		}
+	}
+	// Core as it is right after a start: the same database, nothing remembered yet.
+	open := func() *store.Store {
+		box, err := crypto.LoadBox(filepath.Join(e.dir, "secret.key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := store.Open(filepath.Join(e.dir, "pocket-core.db"), box, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		return st
+	}
+	// Each list on a store of its own, and back at once: a list that waits for
+	// its own connection only returns when its time is up.
+	first := func(what string, list func(context.Context, *store.Store) (string, error)) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		began := time.Now()
+		if name, err := list(ctx, open()); err != nil || name != "Pocket Search" || time.Since(began) > 2*time.Second {
+			t.Fatalf("%s listed first after a start: %q %v after %s", what, name, err, time.Since(began).Round(time.Millisecond))
+		}
+	}
+	first("rules", func(ctx context.Context, st *store.Store) (string, error) {
+		rules, err := st.ListLinkRules(ctx)
+		if err != nil || len(rules) != 1 {
+			return "", err
+		}
+		return rules[0].AppName, nil
+	})
+	first("links", func(ctx context.Context, st *store.Store) (string, error) {
+		links, err := st.ListLinks(ctx)
+		if err != nil || len(links) != 1 {
+			return "", err
+		}
+		return links[0].AppName, nil
+	})
+}
 
 // An app that asks for a scope in every app ("*") gets a link to each app
 // that offers it, new apps included, under one switch for the admin.
