@@ -129,7 +129,7 @@ can be in more than one.
 | [Jobs](https://pockethomelab.com/apps/jobs/) | Your job search in one place: jobs on a board from saved to hired, postings read from a link, interviews in your calendar… | Optional | – | 14 |
 | [PR Review](https://pockethomelab.com/apps/pr-review/) | Read a pull request as a story, in the order the change makes sense, with one sentence per file. | Optional | Developer | 9 |
 | [Print Farm](https://pockethomelab.com/apps/printfarm/) | Your 3D printers in one place: what each is printing and when it is done, a queue, models in 3D, spools with what is left, and what every print cost. | Optional | Developer | 17 |
-| [Projects](https://pockethomelab.com/apps/projects/) | Linear-style issues, boards, projects and roadmaps for a household or a small team. | Optional | Developer | 25 |
+| [Projects](https://pockethomelab.com/apps/projects/) | Linear-style issues, boards, projects and roadmaps for a household or a small team. | Optional | Developer | 27 |
 | [Review](https://pockethomelab.com/apps/review/) | Review a PDF together with pinned comments, tracked issues, a strict sign-off and a report of who read what. | Optional | Developer | 8 |
 | [Tables](https://pockethomelab.com/apps/tables/) | Your own small databases without code, like Airtable on your own server. | Optional | Office | 10 |
 | [Time](https://pockethomelab.com/apps/time/) | One timer for everything you do, shared by your Pocket apps, with your whole week in one list. | Optional | Office, Developer | – |
