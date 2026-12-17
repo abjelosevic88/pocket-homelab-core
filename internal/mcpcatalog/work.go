@@ -134,12 +134,27 @@ func (b *builder) projects() {
 	issue["labels"].(map[string]any)["description"] = "Label names; missing ones are created on the team."
 	issue["epic"].(map[string]any)["description"] = "The identifier of an epic of the same team (like WEB-40) to put the issue into; none takes it out."
 	issue["is_epic"].(map[string]any)["description"] = "true makes it an epic: an issue that holds other issues of its team (one bigger piece of work). Making an existing issue an epic turns its sub-issues into the epic's issues."
-	b.write("projects", "create_issue", "Create an issue in a team (it gets an identifier like WEB-13). Dates are YYYY-MM-DD.", "POST", "/issues", issue, "title")
+	// an epic's roadmap plan (Pocket Projects 0.68): start, target launch, Done when
+	planFields := textFields("start_date launch_date done_when")
+	planFields["start_date"].(map[string]any)["description"] = "Epics only: the day build & AI testing starts (YYYY-MM-DD)."
+	planFields["launch_date"].(map[string]any)["description"] = "Epics only: the target launch date (YYYY-MM-DD). The target handover (into user testing) is worked out as launch − the team's testing days (7 by default)."
+	planFields["done_when"].(map[string]any)["description"] = "Epics only: the outcome that tells everyone the epic is done, in one or two sentences."
+	for k, v := range planFields {
+		issue[k] = v
+	}
+	b.write("projects", "create_issue", "Create an issue in a team (it gets an identifier like WEB-13). Dates are YYYY-MM-DD. An epic (is_epic) can be planned for the Roadmap right away with start_date, launch_date and done_when.", "POST", "/issues", issue, "title")
 	upd := textFields("title description state assignee due_date cycle parent_id epic").integers("priority project_id milestone_id").numbers("estimate").strings("labels").booleans("is_epic").
 		field("add_label_ids", arraySchema(map[string]any{"type": "integer"})).field("remove_label_ids", arraySchema(map[string]any{"type": "integer"}))
 	upd["epic"] = issue["epic"]
 	upd["is_epic"] = issue["is_epic"]
-	b.write("projects", "update_issue", "Update supplied issue fields (title, description, state, priority, assignee, due date, project, cycle, labels, epic); omitted fields stay as they are.", "PATCH", "/issues/{id}", upd, "")
+	for k, v := range planFields {
+		upd[k] = v
+	}
+	steps := []string{"build", "ai_testing", "handover", "user_testing", "launch"}
+	upd = upd.enum("sign_off", steps...).enum("undo_sign_off", steps...)
+	upd["sign_off"].(map[string]any)["description"] = "Epics only: sign the next step of the testing flow off (in order: build, ai_testing, handover = the handover call was held, user_testing = only the team's user testers, launch = needs the user testing sign-off and completes the epic). Ask the person first: it records them as the one who signed."
+	upd["undo_sign_off"].(map[string]any)["description"] = "Epics only: take back the last sign-off (the step's name)."
+	b.write("projects", "update_issue", "Update supplied issue fields (title, description, state, priority, assignee, due date, project, cycle, labels, epic; for an epic also its roadmap plan: start_date, launch_date, done_when, sign_off); omitted fields stay as they are.", "PATCH", "/issues/{id}", upd, "")
 	b.write("projects", "comment", "Comment on an issue in Markdown; @name mentions notify team members.", "POST", "/issues/{id}/comments", textFields("body"), "body")
 	linkPR := textFields("url title branch repo").integers("number")
 	linkPR["url"].(map[string]any)["description"] = "The pull request's address, e.g. https://github.com/owner/repo/pull/12."
@@ -160,6 +175,7 @@ func (b *builder) projects() {
 	b.read("projects", "cycles", "List the cycles (sprints) of your teams with progress; status = current, upcoming or past.", "/cycles", "team_id status")
 	b.read("projects", "calendar", "Dated items between from and to (YYYY-MM-DD): issue due dates, milestones, project starts and targets, cycles. scope = mine (default) or all.", "/calendar", "from to scope")
 	b.read("projects", "search", "Search issues, projects, project documents and comments.", "/search", "q limit")
+	b.read("projects", "roadmap", "The Roadmap: every epic of the person's teams (team = key like ATH for one team) with its plan: start_date, launch_date (target launch), handover_date (launch − test_days: when user testing starts), done_when, its tickets (open, in_progress, done), phase of the testing flow (build, ai_testing, handover, user_testing, launched; stage adds no_dates and not_started), ready (user testing signed off, waiting for launch), next (the step to sign off next), sign_offs (who and when), risk (late = launch passed, handover_late = handover passed but not handed over, behind = fewer tickets done than the days gone by need), days_left (build & AI testing days to the handover), testing_day/testing_until during user testing, testers, project_id and assignee_id (the lead). For questions like \"what launches this month?\", \"which epics are at risk?\" or planning a quarter.", "/roadmap", "team")
 	b.read("projects", "releases", "A team's Releases page (team = key like ATH), for questions like \"what do I have to test today?\" or \"which tested features are still behind a flag that is off?\": ready_to_announce (tested by the engineer and, when the team tests with users, by a user tester; live in production; its feature flag on), behind_flag_off (tested and live, but its flag is off in production, so users can't see it), to_test (waiting for a user tester, the longest waiting first: user_test.day of user_test.days and due_by), next_push (merged on the development branch, not on production yet), done_not_ready, and flags (each flag's value per environment and how many days it has been on in development but not in production, with its issues). Every issue says who tested it (engineer and user), where it is live, its flag and that flag's state, users told, its project and epic. part = ready, next, to_test or flags answers one part (flags = every flag).", "/teams/{team}/releases/ai", "part")
 	remember := textFields("text")
 	remember["text"].(map[string]any)["description"] = "One short factual line, e.g. \"Tests run with make test; the web app is in web/\"."
