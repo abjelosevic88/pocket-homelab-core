@@ -806,7 +806,17 @@ chains | while read -r fam tab ch hook; do
 done | sort -u
 FWEOF
 }
-online() { $DOCKER exec pocket-core wget -q -T 8 -O /dev/null https://controlplane.tailscale.com/key?v=1 >/dev/null 2>&1; }
+online() {
+	$DOCKER exec pocket-core wget -q -T 8 -O /dev/null https://controlplane.tailscale.com/key?v=1 >/dev/null 2>&1 &&
+		$DOCKER exec pocket-core-installer wget -q -T 8 -O /dev/null https://names.pockethomelab.com/healthz >/dev/null 2>&1
+}
+check_mac_online() {
+	online && return 0
+	say "  Warning: Docker's containers on this Mac can't reach the internet right now."
+	say "  Pocket's free HTTPS address, Tailscale and installing apps all need outbound internet from Docker."
+	say "  Fix: restart Docker Desktop / OrbStack (or run 'colima restart') and check whether a VPN, firewall"
+	say "  or custom DNS is blocking Docker's VM, then run this command again."
+}
 check_firewall() {
 	online && return 0
 	tmp=$(mktemp)
@@ -814,7 +824,10 @@ check_firewall() {
 	in_way=$($SUDO sh "$tmp" check 2>/dev/null || true)
 	rm -f "$tmp"
 	if [ -z "$in_way" ]; then
-		say "  Pocket's containers can't reach the internet (no route out of Docker's network?); apps and Tailscale need it."
+		say "  Warning: Pocket's containers can't reach the internet right now."
+		say "  Pocket's free HTTPS address, Tailscale and installing apps won't work until they can."
+		say "  Fix: check DNS (/etc/resolv.conf), any VPN or firewall (ufw/firewalld), or restart Docker"
+		say "  (sudo systemctl restart docker), then run this command again."
 		return 0
 	fi
 	say "  A firewall on this machine (nftables: $(printf '%s' "$in_way" | tr '\n' ',' | sed 's/,$//; s/,/, /g')) keeps"
@@ -834,7 +847,7 @@ check_firewall() {
 	fi
 }
 
-[ "$MAC" = 1 ] || check_firewall # a Mac: Docker's VM has its own way out
+if [ "$MAC" = 1 ]; then check_mac_online; else check_firewall; fi
 
 # The installer agent's two sockets: installs (bearer token) and the address/Tailscale service.
 agent() { # agent PATH [JSON]

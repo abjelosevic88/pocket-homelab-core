@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, V1 } from '../lib/api'
 import type { Device, Pairing } from '../lib/types'
 import { Modal, Secret, Switch, copyText, useToast } from './ui'
@@ -8,7 +9,8 @@ import { Icon } from './icons'
 /** Mint a pairing code, show the QR, and wait for the phone to claim it. */
 export default function PairModal({ onClose, userId }: { onClose: () => void; userId?: number }) {
   const { toast } = useToast()
-  const { user } = useApp()
+  const { user, status } = useApp()
+  const navigate = useNavigate()
   // Only the Pocket Core app needs to manage the box; every other device acts as a member would.
   const canOffer = user?.role === 'admin' && !userId
   const [manage, setManage] = useState(false)
@@ -41,6 +43,19 @@ export default function PairModal({ onClose, userId }: { onClose: () => void; us
       {!p && !err && <p className="muted">Generating a code…</p>}
       {p && !claimed && (
         <div className="grid" style={{ gap: 14, justifyItems: 'center' }}>
+          {p.core_url.startsWith('http://') && (
+            <div className="callout warn" style={{ width: '100%' }}>
+              <Icon name="alert" size={16} />
+              <div className="stack tight grow">
+                <span><b>Pocket Homelab needs HTTPS to pair.</b> This box is currently on <code>{p.core_url}</code> (plain HTTP), so the phone app won&apos;t accept this QR code. {user?.role === 'admin' && (status?.box_address || status?.box_system)
+                  ? <>Choose <b>Pocket&apos;s free address</b> or Cloudflare under <b>Settings → System → Secure address</b> first, then scan the new code.</>
+                  : <>Switch this box to an HTTPS address first, then scan the new code.</>}</span>
+                {user?.role === 'admin' && (status?.box_address || status?.box_system) && (
+                  <div className="row"><button type="button" className="btn sm primary" onClick={() => { onClose(); navigate('/settings/system') }}>Open Secure address settings</button></div>
+                )}
+              </div>
+            </div>
+          )}
           <div className="qr"><img src={p.qr_svg} alt="Pairing QR code" /></div>
           <div className="pair-code">
             <button type="button" className={`pair-code-chip ${copied ? 'copied' : ''}`} title="Copy the code" aria-label={`Copy the code ${code}`}

@@ -11,10 +11,10 @@ import { Icon } from './icons'
 export const ADDRESS = `${V1}/box/address`
 
 const MODES: { id: Exclude<BoxAddressMode, 'off'>; title: string; text: string; tag?: string; icon: string; facts: string[] }[] = [
-  { id: 'pocket', icon: 'zap', title: "Pocket's free address", tag: 'Recommended', text: 'A name like x7k2m9.box.pockethomelab.net that points at the box\'s home address. Every browser trusts it.', facts: ['Ready in a minute', 'Nothing to install', 'Free'] },
-  { id: 'cloudflare', icon: 'globe', title: 'My own domain on Cloudflare', text: 'Like pocket.yourname.com. Sign in with Cloudflare and the box looks after the DNS records and the certificate itself.', facts: ['Your own name', 'Nothing through Pocket'] },
+  { id: 'pocket', icon: 'zap', title: "Pocket's free address", tag: 'Recommended', text: 'A name like x7k2m9.box.pockethomelab.net that points at the box\'s home address. Works in browsers, the Pocket Homelab phone app, and over Tailscale.', facts: ['Works with phone app', 'Ready in a minute', 'Free'] },
+  { id: 'cloudflare', icon: 'globe', title: 'My own domain on Cloudflare', text: 'Like pocket.yourname.com. Sign in with Cloudflare and the box looks after the DNS records and the certificate itself.', facts: ['Works with phone app', 'Your own name'] },
   { id: 'own-ca', icon: 'shield', title: "The box's own certificate", text: 'No name on the internet. Install the box\'s certificate once on each phone and computer.', facts: ['Works offline', 'Fully private'] },
-  { id: 'plain', icon: 'home', title: 'Only on this network', text: 'Each app at this machine\'s address and its own port, like 192.168.1.20:8300. No padlock, so phones may warn and some features (installing as an app, the camera) stay off.', facts: ['Works offline', 'Nothing to set up'] },
+  { id: 'plain', icon: 'home', title: 'Only on this network', text: 'Browser-only on your home Wi-Fi, like http://192.168.1.20:8300. No padlock: pairing the Pocket Homelab phone app and using Tailscale away from home need one of the HTTPS addresses above.', facts: ['Browser only', 'Works offline', 'No phone pairing'] },
 ]
 
 const WAITING = ['asking', 'certificate', 'waiting']
@@ -37,6 +37,8 @@ function describe(a: BoxAddress): React.ReactNode {
   if (st === 'limited') return <><b>Can't get {want ? want : 'its secure address'} yet.</b> {a.status?.message} {a.plain_url
     ? <>Until then Pocket stays at <b>{a.plain_url}</b> on this network.</>
     : <>Until then the box works with its own certificate (install it from <a href="http://pocket.local" target="_blank" rel="noopener noreferrer">pocket.local</a>).</>}</>
+  if (st === 'waiting' && a.status?.message) return <>Getting {want ? <b>{want}</b> : 'the address'} ready: {a.status.message}</>
+  if (st === 'offline') return <>Getting {want ? <b>{want}</b> : 'the address'} ready: {a.status?.message || "This machine can't reach the internet right now."} Check that Docker on this machine can reach the internet (restarting Docker Desktop/OrbStack on a Mac or checking DNS and firewall rules on Linux usually fixes it).</>
   if (WAITING.includes(st)) return <>Getting {want ? <b>{want}</b> : 'the address'} ready… This takes a minute or two.</>
   return <>Getting {want ? <b>{want}</b> : 'the address'} ready{a.status?.message ? `: ${a.status.message}` : '.'}</>
 }
@@ -180,6 +182,9 @@ export function AddressPanel({ onChosen, startOpen, commitRef }: { onChosen?: ()
         <span>{describe(a)}</span>
       </div>
       {a.problem && a.problem.state === 'signin' && <Problem text={a.problem.message} />}
+      {!now && (st === 'offline' || st === 'failed') && a.problem?.message && a.problem.message !== a.status?.message && (
+        <p className="muted small" style={{ margin: 0 }}>Detail: <code>{a.problem.message}</code></p>
+      )}
       {elsewhere && <p className="muted small">You're on {window.location.hostname}. <a href={`https://core.${a.domain}${window.location.pathname}`}>Open Pocket Core at its address</a>.</p>}
       {!open && a.can_choose && <div className="row">
         {stuck && a.plain_url && <button type="button" className="btn sm primary" onClick={retry} disabled={retrying}>{retrying ? <Spinner /> : <Icon name="refresh" size={14} />}Try again now</button>}
