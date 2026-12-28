@@ -177,7 +177,7 @@ These are curated operations, not an export of every API route. Native tool name
 start with `pocket_<app>_`; the assistant discovers the exact argument schemas.
 The three status tools work across all registered, permitted Pocket apps.
 
-The catalog has <!-- gen:mcp-tool-count -->729<!-- /gen:mcp-tool-count --> tools in <!-- gen:mcp-app-count -->70<!-- /gen:mcp-app-count --> apps. *Read* tools only look;
+The catalog has <!-- gen:mcp-tool-count -->731<!-- /gen:mcp-tool-count --> tools in <!-- gen:mcp-app-count -->70<!-- /gen:mcp-app-count --> apps. *Read* tools only look;
 *change* tools create or update. `scripts/gen-docs.py` writes this table from
 `mcp_catalog_*.go`, so it can't fall behind.
 
@@ -233,7 +233,7 @@ The catalog has <!-- gen:mcp-tool-count -->729<!-- /gen:mcp-tool-count --> tools
 | [Podcasts](https://pockethomelab.com/apps/podcasts/) | A podcast server that also turns YouTube channels into podcasts, with your place kept on every device. | 4 | 4 |
 | [PR Review](https://pockethomelab.com/apps/pr-review/) | Read a pull request as a story, in the order the change makes sense, with one sentence per file. | 9 | 0 |
 | [Print Farm](https://pockethomelab.com/apps/printfarm/) | Your 3D printers in one place: what each is printing and when it is done, a queue, models in 3D, spools with what is left, and what every print cost. | 14 | 3 |
-| [Projects](https://pockethomelab.com/apps/projects/) | Linear-style issues, boards, projects and roadmaps for a household or a small team. | 14 | 11 |
+| [Projects](https://pockethomelab.com/apps/projects/) | Linear-style issues, boards, projects and roadmaps for a household or a small team. | 16 | 11 |
 | [Puzzlecraft](https://pockethomelab.com/apps/puzzlecraft/) | Make crosswords, sudoku, word searches, quizzes and more, each checked for one fair answer, then print them or share a link. | 13 | 2 |
 | [Renewals](https://pockethomelab.com/apps/renewals/) | Everything that runs out, in one list: passports, ID cards, insurance, the car's papers, warranties, domains and subscriptions, each with a reminder in time. | 7 | 3 |
 | [Rentals](https://pockethomelab.com/apps/rentals/) | The homes you rent out in one place: places and units, tenants and leases, rent due, paid and late, deposits, repairs and inspections… | 12 | 2 |
