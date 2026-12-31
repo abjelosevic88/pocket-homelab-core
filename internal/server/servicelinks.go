@@ -84,9 +84,20 @@ func (s *Server) serviceOf(ctx context.Context, typ string, u *store.User) *stor
 	return nil
 }
 
+// fieldless reports whether a catalog service has no credentials or per-user
+// fields at all (only an address, such as a shared Jitsi/video meetings server
+// or SearXNG). There is no box key that could leak, so anyone in the service's
+// audience can read its URL through a service link without a per-person entry.
+func fieldless(typ string) bool {
+	e, ok := catalog.Get(typ)
+	return ok && !e.Pocket && len(e.Fields) == 0
+}
+
 // serviceCredential is the person's way into the service: their own fields,
 // set by hand or by a connector. Connector-only fields never leave Core.
-func (s *Server) serviceCredential(ctx context.Context, sv *store.Service, u *store.User) (fields map[string]string, source string, ok bool) {
+// Fieldless services (URL-only, no secrets) return the service's address
+// (or the person's override URL when set).
+func (s *Server) serviceCredential(ctx context.Context, sv *store.Service, u *store.User) (fields map[string]string, overrideURL, source string, ok bool) {
 	e, _ := catalog.Get(sv.Type)
 	keep := func(in map[string]string) map[string]string {
 		out := map[string]string{}
@@ -102,10 +113,13 @@ func (s *Server) serviceCredential(ctx context.Context, sv *store.Service, u *st
 	}
 	if ovs, err := s.store.ListOverrides(ctx, u.ID); err == nil {
 		if ov, has := ovs[sv.ID]; has && ownCredential(e, sv, ov) {
-			return keep(ov.Fields), "personal", true
+			return keep(ov.Fields), strings.TrimSpace(ov.URL), "personal", true
 		}
 	}
-	return nil, "", false
+	if fieldless(sv.Type) && (strings.TrimSpace(sv.URL) != "" || strings.TrimSpace(sv.PublicURL) != "") {
+		return map[string]string{}, "", "shared", true
+	}
+	return nil, "", "", false
 }
 
 // boxFields are the service's box-wide credential fields that could be shared
@@ -279,7 +293,7 @@ func (s *Server) serviceLinkState(ctx context.Context, l *store.AppLink, u *stor
 	if s.store.LinkOptedOut(ctx, l.ID, u.ID) {
 		return linkOffPerson
 	}
-	if _, _, ok := s.serviceCredential(ctx, sv, u); !ok {
+	if _, _, _, ok := s.serviceCredential(ctx, sv, u); !ok {
 		return linkNoAccount
 	}
 	return linkOn
@@ -298,8 +312,13 @@ func (s *Server) serviceLinkView(ctx context.Context, v map[string]any, typ stri
 		}
 	}
 	v["target_name"], v["target_kind"], v["target_type"], v["offered"] = name, "service", typ, true
-	v["scope_name"] = "Use your " + name
-	v["scope_description"] = "The app gets " + name + "'s address and your own key there ; the box's key never leaves Core."
+	if fieldless(typ) {
+		v["scope_name"] = "Use " + name
+		v["scope_description"] = "The app gets " + name + "'s address."
+	} else {
+		v["scope_name"] = "Use your " + name
+		v["scope_description"] = "The app gets " + name + "'s address and your own key there ; the box's key never leaves Core."
+	}
 	// switching off replaces keys the connector made ("replaces"), or can't ("cannot")
 	v["key_rotation"] = keyRotation(typ)
 	if v["key_rotation"] != "" {
@@ -342,7 +361,7 @@ func (s *Server) handleServiceCredential(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	sv := s.serviceOf(ctx, typ, u)
-	fields, source, _ := s.serviceCredential(ctx, sv, u)
+	fields, overrideURL, source, _ := s.serviceCredential(ctx, sv, u)
 	key := ""
 	if e, ok := catalog.Get(typ); ok {
 		for _, f := range e.Fields {
@@ -352,10 +371,15 @@ func (s *Server) handleServiceCredential(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
+	svcURL, pubURL := strings.TrimRight(sv.URL, "/"), strings.TrimRight(sv.EffectivePublicURL(), "/")
+	if overrideURL != "" {
+		svcURL = strings.TrimRight(overrideURL, "/")
+		pubURL = svcURL
+	}
 	s.store.TouchLinks(ctx, []int64{l.ID})
 	s.log.Debug("service credential", "app", caller.App.Slug, "service", typ, "user", u.Email, "source", source)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"type": typ, "name": sv.Name, "url": strings.TrimRight(sv.URL, "/"), "public_url": strings.TrimRight(sv.EffectivePublicURL(), "/"),
+		"type": typ, "name": sv.Name, "url": svcURL, "public_url": pubURL,
 		"fields": fields, "key": key, "source": source,
 	})
 }

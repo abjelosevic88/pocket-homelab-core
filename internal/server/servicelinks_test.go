@@ -156,3 +156,71 @@ func TestServiceLinks(t *testing.T) {
 		t.Fatalf("guest status %+v %v", st, err)
 	}
 }
+
+func TestServiceLinksFieldlessMeetings(t *testing.T) {
+	e := newEnv(t)
+	e.do("POST", "/api/v1/auth/setup", "", map[string]string{"email": "owner@b.c", "password": "password123"}, nil)
+	var settings struct {
+		RegistrationKey string `json:"registration_key"`
+	}
+	e.do("GET", "/api/v1/settings", "", nil, &settings)
+	var member struct {
+		ID int64 `json:"id"`
+	}
+	e.do("POST", "/api/v1/users", "", map[string]string{"email": "member@b.c", "password": "password123", "role": "member"}, &member)
+
+	var reg struct {
+		Token string `json:"token"`
+	}
+	if c := e.do("POST", "/api/v1/apps/register", settings.RegistrationKey, map[string]any{
+		"slug": "calendar", "name": "Pocket Calendar", "url": "http://calendar",
+		"services": []map[string]any{{"type": "meetings", "reason": "Create video meeting links"}},
+	}, &reg); c != 201 && c != 200 {
+		t.Fatalf("register: %d", c)
+	}
+	core := sdk.New(e.srv.URL, sdk.Options{Token: reg.Token, ServiceCache: -1})
+	ctx := context.Background()
+	var le *sdk.LinkError
+
+	// Before the service exists in Core.
+	if _, err := core.MeetingURLFor(ctx, "member@b.c"); !errors.As(err, &le) || le.Reason != linkNoTarget {
+		t.Fatalf("want target_missing, got %v", err)
+	}
+
+	var svc struct {
+		ID int64 `json:"id"`
+	}
+	e.do("POST", "/api/v1/services", "", map[string]any{
+		"type": "meetings", "url": "https://meeting.apolyx.com/", "audience": "all",
+	}, &svc)
+
+	// Both owner and member get the shared URL immediately without claim-box.
+	for _, who := range []string{"owner@b.c", "member@b.c"} {
+		got, err := core.MeetingURLFor(ctx, who)
+		if err != nil || got != "https://meeting.apolyx.com" {
+			t.Fatalf("%s meeting url: %q %v", who, got, err)
+		}
+	}
+
+	// Restricting audience to admins blocks members.
+	e.do("PUT", "/api/v1/services/"+strconv.FormatInt(svc.ID, 10), "", map[string]any{
+		"type": "meetings", "url": "https://meeting.apolyx.com", "enabled": true, "audience": "admins",
+	}, nil)
+	if _, err := core.MeetingURLFor(ctx, "member@b.c"); !errors.As(err, &le) || le.Reason != linkNotInAudience {
+		t.Fatalf("member should be blocked by audience, got %v", err)
+	}
+	if got, err := core.MeetingURLFor(ctx, "owner@b.c"); err != nil || got != "https://meeting.apolyx.com" {
+		t.Fatalf("owner should still have access: %q %v", got, err)
+	}
+
+	// Personal URL override works too.
+	e.do("PUT", "/api/v1/services/"+strconv.FormatInt(svc.ID, 10), "", map[string]any{
+		"type": "meetings", "url": "https://meeting.apolyx.com", "enabled": true, "audience": "all",
+	}, nil)
+	if c := e.do("PUT", "/api/v1/users/"+strconv.FormatInt(member.ID, 10)+"/credentials/"+strconv.FormatInt(svc.ID, 10), "", map[string]any{"url": "https://meet.custom.example/"}, nil); c != 200 {
+		t.Fatalf("member override: %d", c)
+	}
+	if got, err := core.MeetingURLFor(ctx, "member@b.c"); err != nil || got != "https://meet.custom.example" {
+		t.Fatalf("member custom meeting url: %q %v", got, err)
+	}
+}

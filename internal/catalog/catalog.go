@@ -235,6 +235,7 @@ var entries = []Entry{
 		{Key: "ADMIN_PASSWORD", Label: "Login password (connector only)", Secret: true, ConnectorOnly: true, Help: "Only for the connector: Nextcloud wants the admin's real password, not an app password, to add accounts and change sign-in. Stays in Core, never sent to apps or devices."}}},
 	{Type: "forgejo", Name: "Forgejo / Gitea", Prefix: "FORGEJO", Group: "Files", Fields: token("Settings → Applications (a site administrator's token: read:admin, write:admin, read:user)")},
 	{Type: "searxng", Name: "SearXNG", Prefix: "SEARXNG", Group: "Files"},
+	{Type: "meetings", Name: "Video meetings", Prefix: "MEETINGS", Group: "Life"},
 
 	// ---- Money & life ----
 	{Type: "firefly", Name: "Firefly III", Prefix: "FIREFLY", Group: "Money", Fields: []Field{{Key: "TOKEN", Label: "Personal access token", Secret: true}}},
