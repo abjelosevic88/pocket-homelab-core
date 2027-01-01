@@ -147,9 +147,9 @@ can be in more than one.
 | [Jam](https://pockethomelab.com/apps/jam/) | Record music one layer at a time: a guitar, then the bass over it on headphones, then the voice, all lined up, every take kept, mixed down to one file. | Optional | Media | – |
 | [Karaoke](https://pockethomelab.com/apps/karaoke/) | Karaoke at home: songs from your files, YouTube or Pocket Music with the words lighting up, in any key, and nights where guests pick songs on their phones. | Optional | Media | 14 |
 | [Library](https://pockethomelab.com/apps/library/) | Every ebook, comic and manga you own in one place, with a browser reader and your place synced to KOReader. | Optional | Media | – |
-| [Music](https://pockethomelab.com/apps/music/) | Your music library for the whole household on top of Navidrome, with daily mixes, lyrics and listening stats. | Flagship | Media | – |
+| [Music](https://pockethomelab.com/apps/music/) | Your music server and player for the whole household with its own built-in library — no Navidrome required, with daily mixes, synced lyrics and Subsonic apps. | Flagship | Media | – |
 | [Photo Lab](https://pockethomelab.com/apps/photolab/) | A picture editor on your own server: crop, fix the light and colour, add text, blur faces, remove backgrounds and save a copy, with the original never changed. | Optional | Media | 7 |
-| [Photos](https://pockethomelab.com/apps/photos/) | Your household's photos in one calm, private app on top of the Immich server you already run. | Flagship | Essentials, Media, Home & family | 3 |
+| [Photos](https://pockethomelab.com/apps/photos/) | Your household's photos in one calm, private app with its own built-in library — no Immich required, and switchable anytime. | Flagship | Essentials, Media, Home & family | 3 |
 | [Podcasts](https://pockethomelab.com/apps/podcasts/) | A podcast server that also turns YouTube channels into podcasts, with your place kept on every device. | Optional | Media | 8 |
 | [Puzzlecraft](https://pockethomelab.com/apps/puzzlecraft/) | Make crosswords, sudoku, word searches, quizzes and more, each checked for one fair answer, then print them or share a link. | Optional | Media | 15 |
 | [Quest](https://pockethomelab.com/apps/quest/) | Run your fifth-edition tabletop games: character sheets built by the rules, campaigns with game nights, fights with an initiative tracker… | Optional | Media | – |
@@ -158,7 +158,7 @@ can be in more than one.
 | [Requests](https://pockethomelab.com/apps/requests/) | Ask for a film, a show or an album and follow it until it is ready to watch or listen to. | Optional | Media | – |
 | [Sphere](https://pockethomelab.com/apps/sphere/) | Your video library with a VR player in the browser, previews, lookups that name your files, and downloads from a link. | Optional | – | – |
 | [Subtitles](https://pockethomelab.com/apps/subtitles/) | Keeps your library's subtitles in sync with the audio, automatically, without ever making a file worse. | Optional | Media | 6 |
-| [Watch](https://pockethomelab.com/apps/watch/) | Films and shows for the whole household on top of Jellyfin, with a watch history, watchlist and requests. | Flagship | Media | – |
+| [Watch](https://pockethomelab.com/apps/watch/) | Films and shows for the whole household with its own built-in media server — no Jellyfin required, plus history, watchlist and requests. | Flagship | Media | – |
 
 ### Server
 

@@ -517,7 +517,7 @@
   {
    "slug": "music",
    "name": "Pocket Music",
-   "description": "Your music library for the whole household on top of Navidrome, with daily mixes, lyrics and listening stats.",
+   "description": "Your music server and player for the whole household with its own built-in library — no Navidrome required, with daily mixes, synced lyrics and Subsonic apps.",
    "category": "media",
    "page": "https://pockethomelab.com/apps/music/",
    "in_catalog": true,
@@ -589,7 +589,7 @@
   {
    "slug": "photos",
    "name": "Pocket Photos",
-   "description": "Your household's photos in one calm, private app on top of the Immich server you already run.",
+   "description": "Your household's photos in one calm, private app with its own built-in library — no Immich required, and switchable anytime.",
    "category": "media",
    "page": "https://pockethomelab.com/apps/photos/",
    "in_catalog": true,
@@ -895,7 +895,7 @@
   {
    "slug": "watch",
    "name": "Pocket Watch",
-   "description": "Films and shows for the whole household on top of Jellyfin, with a watch history, watchlist and requests.",
+   "description": "Films and shows for the whole household with its own built-in media server — no Jellyfin required, plus history, watchlist and requests.",
    "category": "media",
    "page": "https://pockethomelab.com/apps/watch/",
    "in_catalog": true,

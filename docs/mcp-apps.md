@@ -228,7 +228,7 @@ The catalog has <!-- gen:mcp-tool-count -->731<!-- /gen:mcp-tool-count --> tools
 | [Parcels](https://pockethomelab.com/apps/parcels/) | Every parcel in one place: where it is, when it arrives, a push when it is out for delivery, and the last day to send it back. | 7 | 5 |
 | [Pets](https://pockethomelab.com/apps/pets/) | Look after your pets: each one's papers, vet and food, care that comes back with a reminder, a health log with what it cost, and weight over time. | 11 | 7 |
 | [Photo Lab](https://pockethomelab.com/apps/photolab/) | A picture editor on your own server: crop, fix the light and colour, add text, blur faces, remove backgrounds and save a copy, with the original never changed. | 5 | 2 |
-| [Photos](https://pockethomelab.com/apps/photos/) | Your household's photos in one calm, private app on top of the Immich server you already run. | 3 | 0 |
+| [Photos](https://pockethomelab.com/apps/photos/) | Your household's photos in one calm, private app with its own built-in library — no Immich required, and switchable anytime. | 3 | 0 |
 | [Places](https://pockethomelab.com/apps/places/) | The places you love and the ones you want to try: restaurants, cafés, bars, museums and viewpoints on a list and a map, with every visit and what it cost. | 12 | 7 |
 | [Podcasts](https://pockethomelab.com/apps/podcasts/) | A podcast server that also turns YouTube channels into podcasts, with your place kept on every device. | 4 | 4 |
 | [PR Review](https://pockethomelab.com/apps/pr-review/) | Read a pull request as a story, in the order the change makes sense, with one sentence per file. | 9 | 0 |
