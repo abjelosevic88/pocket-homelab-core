@@ -749,6 +749,15 @@
    "on_box": true
   },
   {
+   "slug": "sketch",
+   "name": "Pocket Sketch",
+   "description": "Self-hosted 2D/3D room, kitchen and cabinet planner: interactive 2D floorplan with magnetic snapping, 4-wall elevations, realistic WebGL 3D Studio…",
+   "category": "other",
+   "page": "",
+   "in_catalog": true,
+   "on_box": false
+  },
+  {
    "slug": "sky",
    "name": "Pocket Sky",
    "description": "Your night sky: whether tonight will be clear and dark, what is up and when, a star map that follows your phone, satellites, comets and eclipses…",

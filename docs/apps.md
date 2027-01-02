@@ -1,6 +1,6 @@
 # Every Pocket app
 
-There are <!-- gen:app-count -->103<!-- /gen:app-count --> Pocket apps besides Core. <!-- gen:catalog-count -->102<!-- /gen:catalog-count --> of them are in the signed
+There are <!-- gen:app-count -->104<!-- /gen:app-count --> Pocket apps besides Core. <!-- gen:catalog-count -->103<!-- /gen:catalog-count --> of them are in the signed
 [app catalog](installer.md#the-app-catalog), so Core can install them. Pocket Box
 ships <!-- gen:box-count -->101<!-- /gen:box-count -->.
 
@@ -179,4 +179,5 @@ can be in more than one.
 |---|---|---|---|--:|
 | Analytics | Self-hosted website analytics without cookies (a Google Analytics / Plausible alternative). | Not on the box | – | 27 |
 | Insights | Self-hosted cross-app analysis for the Pocket apps: reads Garage and Money through Pocket Core links… | Not on the box | – | 2 |
+| Sketch | Self-hosted 2D/3D room, kitchen and cabinet planner: interactive 2D floorplan with magnetic snapping, 4-wall elevations, realistic WebGL 3D Studio… | Not on the box | – | – |
 <!-- /gen:apps-table -->
